@@ -2,6 +2,7 @@ using System.Text;
 using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PixelFlow.Api.Middleware;
 using PixelFlow.Api.Realtime;
@@ -9,6 +10,7 @@ using PixelFlow.Application.Abstractions;
 using PixelFlow.Application;
 using PixelFlow.Domain.Entities;
 using PixelFlow.Infrastructure;
+using PixelFlow.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 var jwtKey = builder.Configuration["Auth:JwtKey"];
@@ -90,6 +92,11 @@ builder.Services.AddCors(options =>
 
 
 var app = builder.Build();
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStart"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
 app.UseCors("Frontend");
 
 app.UseAuthentication();

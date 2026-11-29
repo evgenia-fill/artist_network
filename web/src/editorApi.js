@@ -94,12 +94,27 @@ function toProject(id, versions, current) {
 }
 
 function withVersion(project, current) {
-    const versions = project.versions.some((version) => version.id === current.id)
-        ? project.versions
-        : [...project.versions, toVersion(current)];
-    return toProject(project.id, versions, current);
-}
+    const version = toVersion(current);
 
+    const versions = [
+        ...project.versions.filter((item) => item.id !== version.id),
+        version,
+    ];
+
+    return {
+        ...project,
+        currentVersionId: current.id,
+        versions,
+        image: {
+            ...project.image,
+            id: project.id,
+            image_link: `${imagesPath}/${encodeURIComponent(project.id)}/file?v=${current.id}`,
+            size: current.size,
+            width: current.width,
+            height: current.height,
+        },
+    };
+}
 
 export async function loadEditor(signal) {
     const user = requireUser();
@@ -172,23 +187,42 @@ export async function uploadImage(file) {
 
 export async function saveVersion(project, operations) {
     if (mockMode) {
-        return request(`/api/editor/projects/${encodeURIComponent(project.id)}/versions`, jsonPost({
-            operations: changedOperations(operations),
-        }));
+        return request(
+            `/api/editor/projects/${encodeURIComponent(project.id)}/versions`,
+            jsonPost({
+                operations: changedOperations(operations),
+            })
+        );
     }
 
     const steps = [];
     const degrees = ((operations.rotate % 360) + 360) % 360;
-    // CSS rotate(...) scaleX(...) applies the reflection before the rotation.
-    if (operations.flipX) steps.push({type: 'flip', axis: 'horizontal'});
-    if (degrees) steps.push({type: 'rotate', degrees});
-    if (!steps.length) return project;
 
-    const [{version}] = await request(`${imagesPath}/batch/apply-template`, jsonPost({
-        imageIds: [project.id],
-        steps,
-    }));
-    return withVersion(project, version);
+    if (operations.flipX) {
+        steps.push({ type: 'flip', axis: 'horizontal' });
+    }
+
+    if (degrees) {
+        steps.push({ type: 'rotate', degrees });
+    }
+
+    if (!steps.length) {
+        return project;
+    }
+
+    const result = await request(
+        `${imagesPath}/batch/apply-template`,
+        jsonPost({
+            imageIds: [project.id],
+            steps,
+        })
+    );
+
+    if (!Array.isArray(result) || !result[0]?.version) {
+        throw new Error('Сервер не вернул сохранённую версию изображения');
+    }
+
+    return withVersion(project, result[0].version);
 }
 
 export async function restoreVersion(project, versionId) {
