@@ -494,6 +494,7 @@ secrets.json
 # Загруженные пользователями файлы (локальное хранилище изображений)
 uploads/
 storage/
+!/src/PixelFlow.Infrastructure/Storage/
 App_Data/
 
 # Docker: локальные переопределения и данные томов
