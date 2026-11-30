@@ -1,4 +1,5 @@
 using PixelFlow.Application.UseCases.Jobs;
+using PixelFlow.Infrastructure.Observability;
 
 namespace PixelFlow.Worker;
 
@@ -18,6 +19,7 @@ public sealed class JobRecoveryService(
                 using var scope = scopes.CreateScope();
                 var handler = scope.ServiceProvider.GetRequiredService<RecoverJobsHandler>();
                 var count = await handler.HandleAsync(stoppingToken);
+                PixelFlowMetrics.RecordRecovery(count);
                 if (count > 0)
                     logger.LogInformation("Восстановление очереди: опубликовано {Count} событий", count);
             }
@@ -27,6 +29,7 @@ public sealed class JobRecoveryService(
             }
             catch (Exception ex)
             {
+                PixelFlowMetrics.RecordRecoveryError();
                 logger.LogError(ex, "Не удалось восстановить задачи из базы данных");
             }
 

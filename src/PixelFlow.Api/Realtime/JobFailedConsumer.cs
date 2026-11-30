@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.AspNetCore.SignalR;
 using PixelFlow.Contracts;
+using PixelFlow.Infrastructure.Observability;
 
 namespace PixelFlow.Api.Realtime;
 
@@ -24,6 +25,7 @@ public sealed class JobFailedConsumer(
             },
             context.CancellationToken);
 
+        PixelFlowMetrics.RecordNotification("failed");
         logger.LogWarning("Задача {JobId} завершилась ошибкой: {Error}", m.JobId, m.Error);
     }
 }
