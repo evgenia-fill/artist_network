@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using PixelFlow.Application.Abstractions;
 using PixelFlow.Application.Models;
 using PixelFlow.Contracts;
+using PixelFlow.Infrastructure.Observability;
 
 namespace PixelFlow.Api.Realtime;
 
@@ -27,6 +28,7 @@ public sealed class JobCompletedConsumer(
         if (image is not null && version is not null)
             await notifier.NotifyAsync(image.Id, ImageVersionDto.From(version, image.CurrentVersionId), ct);
 
+        PixelFlowMetrics.RecordNotification("completed");
         logger.LogInformation("Уведомление о завершении задачи {JobId} отправлено", m.JobId);
     }
 }

@@ -4,6 +4,7 @@ using PixelFlow.Application.Exceptions;
 using PixelFlow.Application.Models;
 using PixelFlow.Application.UseCases.Images;
 using PixelFlow.Application.UseCases.Jobs;
+using PixelFlow.Infrastructure.Observability;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 
@@ -21,7 +22,8 @@ public sealed class ImagesController(
     RestoreVersionHandler restore,
     GetVersionsHandler getVersions,
     ApplyImageTemplateHandler applyTemplate,
-    CreateJobHandler createJob) : ControllerBase
+    CreateJobHandler createJob,
+    ILogger<ImagesController> logger) : ControllerBase
 {
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -108,6 +110,8 @@ public sealed class ImagesController(
 
         var steps = request.Steps.Select(ParseStep).ToArray();
         var job = await createJob.HandleAsync(new CreateJobCommand(CurrentUserId, id, steps), ct);
+        PixelFlowMetrics.RecordJobCreated();
+        logger.LogInformation("Создана задача {JobId} для изображения {ImageId}", job.Id, id);
         return AcceptedAtAction(nameof(JobsController.Get), "Jobs", new { id = job.Id }, job);
     }
 
