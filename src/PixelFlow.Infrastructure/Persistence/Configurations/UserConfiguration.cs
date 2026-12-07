@@ -21,6 +21,13 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.PasswordHash)
             .IsRequired();
 
+        b.Property(x => x.Name)
+            .HasMaxLength(100)
+            .IsRequired();
+
+        b.Property(x => x.Description)
+            .HasMaxLength(255);
+
         b.Property(x => x.CreatedAt)
             .IsRequired();
 
