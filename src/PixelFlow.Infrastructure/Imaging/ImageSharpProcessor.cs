@@ -96,7 +96,7 @@ public sealed class ImageSharpProcessor : IImageProcessor
             using var image = await SharpImage.LoadAsync(input, ct);
             var format = GetAllowedFormat(image.Metadata.DecodedImageFormat);
 
-            image.Mutate(x => x.AutoOrient()); 
+            image.Mutate(x => x.AutoOrient());
             operation(image);
 
             using var output = new MemoryStream();

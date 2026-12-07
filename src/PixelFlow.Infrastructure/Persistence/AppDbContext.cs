@@ -10,6 +10,7 @@ public sealed class AppDbContext(
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Friendship> Friendships => Set<Friendship>();
+    public DbSet<ImageLike> ImageLikes => Set<ImageLike>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

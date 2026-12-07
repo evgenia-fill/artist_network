@@ -74,7 +74,7 @@ namespace PixelFlow.Infrastructure.Persistence.Migrations
                 name: "ix_images_owner_id",
                 table: "images",
                 column: "owner_id");
-            
+
             migrationBuilder.Sql(@"ALTER TABLE images
     ADD CONSTRAINT fk_images_current_version
     FOREIGN KEY (current_version_id) REFERENCES image_versions (id)

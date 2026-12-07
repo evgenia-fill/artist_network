@@ -185,3 +185,40 @@ Content-Type: application/json
 ### 19. Получить изображение 
 GET {{host}}/api/images/{{imageId}}/file
 Authorization: Bearer {{token}}
+### 20. Мой профиль
+GET {{host}}/api/profile/me
+Authorization: Bearer {{token}}
+
+### 21. Обновить профиль
+PATCH {{host}}/api/profile/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "albina",
+  "description": "люблю редактировать фото"
+}
+
+### 22. Поиск пользователей
+GET {{host}}/api/users?query=alb&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### 23. Предложения друзей
+GET {{host}}/api/friends/suggestions?limit=10
+Authorization: Bearer {{token}}
+
+### 24. Лента друзей
+GET {{host}}/api/feed?page=1&pageSize=10&scope=all
+Authorization: Bearer {{token}}
+
+### 25. Галерея пользователя
+GET {{host}}/api/users/{{userId}}/images?page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### 26. Лайкнуть изображение
+PUT {{host}}/api/social/images/{{imageId}}/like
+Authorization: Bearer {{token}}
+
+### 27. Убрать лайк с изображения
+DELETE {{host}}/api/social/images/{{imageId}}/like
+Authorization: Bearer {{token}}
