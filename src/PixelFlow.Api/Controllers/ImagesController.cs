@@ -28,7 +28,7 @@ public sealed class ImagesController(
 {
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    
+
     [HttpPost]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> Upload(IFormFile file, CancellationToken ct)
@@ -128,7 +128,7 @@ public sealed class ImagesController(
         }
         throw new ValidationException("Допустимые действия: rotate, flip, brightness, contrast, blur");
     }
-    
+
     [HttpPost("{id:guid}/jobs")]
     public async Task<IActionResult> CreateJob(Guid id, CreateJobRequest request, CancellationToken ct)
     {

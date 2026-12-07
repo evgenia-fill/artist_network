@@ -15,7 +15,7 @@ public class ImageVersion
     public Guid? ParentVersionId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;
 
-    private ImageVersion() { }  
+    private ImageVersion() { }
 
     public ImageVersion(Guid imageId, int number, string operation, string? parameters,
         Guid? parentVersionId, string filePath, string contentType, long size, int width, int height)
