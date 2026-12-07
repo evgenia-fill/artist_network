@@ -12,10 +12,11 @@ function toVersion({id, number, operation, createdAt}) {
     return {id, number, operation, operations: {}, created_at: createdAt};
 }
 
-function toProject(id, ownerId, versions, current) {
+function toProject(id, ownerId, versions, current, isPrivate) {
     return {
         id,
         ownerId,
+        isPrivate,
         currentVersionId: current.id,
         versions,
         image: {
@@ -52,10 +53,13 @@ function withVersion(project, current) {
 }
 
 export async function loadProject(id, ownerId, signal) {
-    const versions = await request(`${imagePath(id)}/versions`, { signal });
+    const [versions, { isPrivate }] = await Promise.all([
+        request(`${imagePath(id)}/versions`, { signal }),
+        request(`${imagePath(id)}/visibility`, { signal }),
+    ]);
     const current = versions.find((version) => version.isCurrent) ?? versions[0];
     if (!current) throw new Error('История версий недоступна');
-    return toProject(id, ownerId, versions.map(toVersion), current);
+    return toProject(id, ownerId, versions.map(toVersion), current, isPrivate);
 }
 
 export async function loadEditor(signal) {
@@ -65,8 +69,8 @@ export async function loadEditor(signal) {
     const projects = [];
     for (let page = 1; ; page += 1) {
         const gallery = await getGallery(user.id, page, signal);
-        for (const { id, currentVersion } of gallery.items) {
-            projects.push(toProject(id, user.id, [toVersion(currentVersion)], currentVersion));
+        for (const { id, currentVersion, isPrivate } of gallery.items) {
+            projects.push(toProject(id, user.id, [toVersion(currentVersion)], currentVersion, isPrivate));
         }
         if (page * gallery.pageSize >= gallery.totalCount) break;
     }
@@ -76,15 +80,24 @@ export async function loadEditor(signal) {
 }
 
 
-export async function uploadImage(file, ownerId) {
+export async function uploadImage(file, ownerId, isPrivate) {
     if (file.size < 1 || file.size > maxUploadBytes) {
         throw new Error('Размер файла должен быть от 1 байта до 10 МиБ (10 485 760 байт)');
     }
 
     const body = new FormData();
     body.append('file', file);
+    body.append('isPrivate', String(isPrivate));
     const {imageId, version} = await request(imagesPath, {method: 'POST', body});
-    return toProject(imageId, ownerId, [toVersion(version)], version);
+    return toProject(imageId, ownerId, [toVersion(version)], version, isPrivate);
+}
+
+export async function setProjectVisibility(project, isPrivate) {
+    const path = mockMode
+        ? `/api/editor/projects/${encodeURIComponent(project.id)}/visibility`
+        : `${imagePath(project.id)}/visibility`;
+    const visibility = await request(path, json('PUT', { isPrivate }));
+    return { ...project, isPrivate: visibility.isPrivate };
 }
 
 export async function saveVersion(project, operations) {
@@ -119,14 +132,6 @@ export async function saveVersion(project, operations) {
     }
 
     return withVersion(project, result[0].version);
-}
-
-export function startJob(project, operations) {
-    return request(`${imagePath(project.id)}/jobs`, json('POST', { steps: editSteps(operations) }));
-}
-
-export function getJob(id, signal) {
-    return request(`/api/jobs/${encodeURIComponent(id)}`, { signal });
 }
 
 export async function restoreVersion(project, versionId) {

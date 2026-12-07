@@ -1,16 +1,15 @@
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { EditorSidebar, Identity } from './EditorSidebar.jsx';
 import {
     loadEditor,
     loadProject,
-    getJob,
     mockMode,
     resetImage,
     restoreVersion,
     saveVersion,
     setProjectLike,
-    startJob,
+    setProjectVisibility,
     uploadImage,
 } from './editorApi.js';
 import { defaults, editSteps, imageFilter } from './operations.js';
@@ -18,6 +17,8 @@ import AuthScreen from './AuthScreen.jsx';
 import { getToken, getAuthUser, clearSession } from './auth.js';
 import AuthenticatedImage from './AuthenticatedImage.jsx';
 import Social from './Social.jsx';
+
+const autosaveDelayMs = 3000;
 
 const sections = [
     ['editor', 'Редактор'],
@@ -88,7 +89,7 @@ function Header({
             )}
 
             <div className="me">
-                <Identity user={user} />
+                <Identity user={user} showInitial={false} />
             </div>
 
             {onReturn && (
@@ -133,6 +134,7 @@ function ProjectList({
         : 'Мои проекты';
 
     const fileInput = useRef(null);
+    const [privateUpload, setPrivateUpload] = useState(false);
 
     return (
         <aside aria-label={title}>
@@ -140,6 +142,11 @@ function ProjectList({
 
             {onUpload && (
                 <div className="upload">
+                    <label className="private-upload">
+                        <input type="checkbox" checked={privateUpload} disabled={busy}
+                            onChange={(event) => setPrivateUpload(event.target.checked)} />
+                        Загрузить только для себя
+                    </label>
                     <button
                         className="btn"
                         disabled={busy}
@@ -161,7 +168,7 @@ function ProjectList({
                         onChange={(event) => {
                             const [file] = event.target.files;
                             event.target.value = '';
-                            if (file) onUpload(file);
+                            if (file) onUpload(file, privateUpload);
                         }}
                     />
                 </div>
@@ -169,7 +176,7 @@ function ProjectList({
 
             {projects.length === 0 && <p>Проектов пока нет</p>}
 
-            {projects.map(({ id, image, versions, currentVersionId, likeCount, likedByMe }) => (
+            {projects.map(({ id, image, versions, currentVersionId, likeCount, likedByMe, isPrivate }) => (
                 <button
                     key={id}
                     className={id === projectId ? 'proj on' : 'proj'}
@@ -188,6 +195,8 @@ function ProjectList({
                         <small>
               {mockMode ? `${versions.length} верс.` : `v${versions.find(({ id }) => id === currentVersionId)?.number}`} · {megabytes(image.size)}
             </small>
+
+                        {isPrivate && <small>Только мне</small>}
 
                         {likeCount != null && (
                             <small className={likedByMe ? 'liked' : undefined}>
@@ -211,9 +220,10 @@ function Workspace({
                        operations,
                        setOperations,
                        onSave,
-                       onQueue,
+                       canSave,
                        onReset,
                        onLike,
+                       onToggleVisibility,
                        busy,
                    }) {
     if (!project) {
@@ -230,7 +240,6 @@ function Workspace({
 
     const { image } = project;
     const { rotate, flipX } = operations;
-    const canSave = mockMode || editSteps(operations).length > 0;
     const quarterTurn = rotate % 180 !== 0;
 
     const style = {
@@ -298,6 +307,11 @@ function Workspace({
                         >
                             Сбросить
                         </button>
+
+                        <button className="btn" type="button" disabled={busy}
+                            aria-pressed={Boolean(project.isPrivate)} onClick={onToggleVisibility}>
+                            Скрыть от друзей
+                        </button>
                     </>
                 )}
 
@@ -325,11 +339,6 @@ function Workspace({
                         onClick={onSave}
                     >
                         Сохранить версию
-                    </button>
-                )}
-                {!mockMode && onQueue && (
-                    <button className="btn" disabled={busy || !canSave} onClick={onQueue}>
-                        Сохранить в фоне
                     </button>
                 )}
             </div>
@@ -381,6 +390,8 @@ function Editor({ initialData, onLogout }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState(null);
+    const projectUpdateInFlight = useRef(false);
+    const failedAutosave = useRef(null);
 
     const owner = friendView?.friend;
 
@@ -396,6 +407,21 @@ function Editor({ initialData, onLogout }) {
 
     const version = project &&
         currentVersion(project, friendView?.versionId);
+    const savedOperations = mockMode && project ? currentOperations(project) : defaults;
+    const canSave = Boolean(project && !owner && (
+        mockMode
+            ? Object.keys(defaults).some((key) => operations[key] !== savedOperations[key])
+            : editSteps(operations).length > 0
+    ));
+    const autosave = useEffectEvent(() => {
+        if (operations !== failedAutosave.current) void saveCurrentVersion(true);
+    });
+
+    useEffect(() => {
+        if (!canSave || busy) return;
+        const timer = window.setTimeout(() => autosave(), autosaveDelayMs);
+        return () => window.clearTimeout(timer);
+    }, [canSave, busy, operations]);
 
     useEffect(() => {
         if (!notice) return;
@@ -405,15 +431,15 @@ function Editor({ initialData, onLogout }) {
         return () => window.clearTimeout(timeout);
     }, [notice]);
 
-    function openProject(id) {
+    async function openProject(id) {
+        if (id === projectId || !await saveCurrentVersion()) return;
+
         if (friendView) {
-            if (id !== friendView.projectId) {
-                setFriendView({
-                    ...friendView,
-                    projectId: id,
-                    versionId: undefined,
-                });
-            }
+            setFriendView({
+                ...friendView,
+                projectId: id,
+                versionId: undefined,
+            });
         } else if (mockMode) {
             setOwnProjectId(id);
             const selectedProject = projects.find((item) => item.id === id);
@@ -430,8 +456,8 @@ function Editor({ initialData, onLogout }) {
         setError('');
     }
 
-    function openFriend(friend) {
-        if (owner?.id === friend.id) return;
+    async function openFriend(friend) {
+        if (owner?.id === friend.id || !await saveCurrentVersion()) return;
 
         const firstFriendProject = data.projects.find(
             (item) => item.ownerId === friend.id
@@ -464,6 +490,8 @@ function Editor({ initialData, onLogout }) {
     }
 
     async function updateProject(action, onUpdated) {
+        if (projectUpdateInFlight.current) return false;
+        projectUpdateInFlight.current = true;
         setBusy(true);
         setError('');
 
@@ -482,18 +510,21 @@ function Editor({ initialData, onLogout }) {
             }));
 
             onUpdated?.(updated);
+            return true;
         } catch (failure) {
             if (failure.status === 401) onLogout();
             else setError(failure.message);
+            return false;
         } finally {
+            projectUpdateInFlight.current = false;
             setBusy(false);
         }
     }
 
-    function updateVersion(action, message) {
+    function updateVersion(action, message, showHistory = true) {
         return updateProject(action, (updated) => {
             setOperations(currentOperations(updated));
-            setTab('versions');
+            if (showHistory) setTab('versions');
 
             setNotice({
                 text: `${message} v${currentVersion(updated).number}`,
@@ -501,9 +532,24 @@ function Editor({ initialData, onLogout }) {
         });
     }
 
-    function upload(file) {
+    async function saveCurrentVersion(automatic = false) {
+        if (!canSave) return true;
+        if (projectUpdateInFlight.current) return false;
+
+        const saved = await updateVersion(
+            () => saveVersion(project, operations),
+            automatic ? 'Автосохранено' : 'Сохранена версия',
+            !automatic,
+        );
+
+        failedAutosave.current = saved ? null : operations;
+        return saved;
+    }
+
+    async function upload(file, isPrivate) {
+        if (!await saveCurrentVersion()) return;
         return updateVersion(async () => {
-            const uploaded = await uploadImage(file, data.user.id);
+            const uploaded = await uploadImage(file, data.user.id, isPrivate);
             setOwnProjectId(uploaded.id);
             return uploaded;
         }, 'Загружено изображение');
@@ -527,6 +573,8 @@ function Editor({ initialData, onLogout }) {
     }
 
     async function navigate(screen) {
+        if (screen === location.screen || !await saveCurrentVersion()) return;
+
         if (mockMode && screen === 'editor' && location.screen !== 'editor') {
             setBusy(true);
             setError('');
@@ -541,27 +589,6 @@ function Editor({ initialData, onLogout }) {
             }
         }
         setLocation({ screen });
-    }
-
-    function queueVersion() {
-        return updateVersion(async () => {
-            let job = await startJob(project, operations);
-            setNotice({ text: 'Правки отправлены в очередь' });
-            const timeout = AbortSignal.timeout(120_000);
-
-            while (!timeout.aborted) {
-                if (job.status === 'Completed') return loadProject(project.id, data.user.id);
-                if (job.status === 'Failed') throw new Error(job.error || 'Фоновая обработка завершилась ошибкой');
-                await new Promise((resolve) => window.setTimeout(resolve, 1500));
-                try {
-                    job = await getJob(job.id, timeout);
-                } catch (failure) {
-                    if (!timeout.aborted) throw failure;
-                }
-            }
-
-            throw new Error(`Задача ${job.id} ещё выполняется. Обновите страницу, чтобы проверить версии.`);
-        }, 'Сохранена версия');
     }
 
     return (
@@ -600,6 +627,10 @@ function Editor({ initialData, onLogout }) {
                         setOperations={setOperations}
                         busy={busy}
                         onReset={reset}
+                        onToggleVisibility={() => updateProject(
+                            () => setProjectVisibility(project, !project.isPrivate),
+                            (updated) => setNotice({ text: updated.isPrivate ? 'Проект виден только вам' : 'Проект снова виден друзьям' }),
+                        )}
                         onLike={
                             mockMode && project
                                 ? () => updateProject(
@@ -607,13 +638,8 @@ function Editor({ initialData, onLogout }) {
                                 )
                                 : undefined
                         }
-                        onQueue={queueVersion}
-                        onSave={() =>
-                            updateVersion(
-                                () => saveVersion(project, operations),
-                                'Сохранена версия'
-                            )
-                        }
+                        canSave={canSave}
+                        onSave={() => saveCurrentVersion()}
                     />
                     <EditorSidebar
                         mockMode={mockMode}

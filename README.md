@@ -33,9 +33,13 @@ docker compose --profile app up -d --build --wait
 показывать все доступные работы, только свои или только работы друзей. Через профиль пользователя можно добавить его
 в друзья, открыть галерею и поставить или убрать лайк.
 
+Переключатель «Скрыть от друзей» оставляет проект доступным только вам.
+Если файл приватный с самого начала, отметьте «Загрузить только для себя»
+перед выбором изображения.
+
 Редактор загружает JPEG, PNG и WebP размером от 1 байта до 10 МиБ
-(10 485 760 байт). Поворот, отражение, яркость, контраст и размытие можно
-сохранить как версию сразу или отправить в очередь кнопкой «Сохранить в фоне».
+(10 485 760 байт). Редактор автоматически сохраняет правки через три секунды
+после последнего изменения. Кнопка «Сохранить версию» сохраняет их сразу.
 Откройте предыдущую версию через историю или нажмите «Сбросить», чтобы
 вернуться к оригиналу.
 
@@ -69,8 +73,8 @@ docker compose --profile app --profile observability up -d --build --wait
 | Задачи в БД по статусам | `pixelflow_jobs_by_status{job="pixelflow-worker"}` |
 | Сообщения в очередях RabbitMQ | `rabbitmq_queue_messages{job="pixelflow-rabbitmq"}` |
 
-Чтобы увидеть активность Worker, загрузите изображение и сохраните правку
-в фоне. Для серверного Compose добавьте `--profile observability` к команде
+Чтобы увидеть активность Worker, загрузите изображение и отправьте задачу через
+`POST /api/images/{id}/jobs`. Для серверного Compose добавьте `--profile observability` к команде
 запуска или задайте `COMPOSE_PROFILES=observability` в серверном `.env`.
 Для просмотра удалённого Prometheus добавьте к SSH-туннелю
 `-L 9090:127.0.0.1:9090`.
@@ -83,44 +87,6 @@ Workflow [PixelFlow CI/CD](.github/workflows/ci-cd.yml) запускается �
 После успешных проверок на `main` публикует образы
 `ghcr.io/<владелец>/<репозиторий>-api`, `-worker` и `-web` с полным SHA
 коммита как тегом. Публикация использует встроенный `GITHUB_TOKEN`.
-
-Для автоматического деплоя подготовьте Linux-сервер с Docker Compose и
-`~/pixelflow/.env` по примеру ниже. Для приватных образов авторизуйте
-пользователя деплоя в `ghcr.io` токеном с доступом на чтение пакетов.
-Создайте GitHub Environment `production` и добавьте в него секреты:
-
-| Секрет | Значение |
-| --- | --- |
-| `PIXELFLOW_DEPLOY_HOST` | DNS-имя или IP сервера, SSH на порту 22 |
-| `PIXELFLOW_DEPLOY_USER` | Пользователь с доступом к Docker |
-| `PIXELFLOW_DEPLOY_KEY` | Приватный SSH-ключ деплоя |
-| `PIXELFLOW_DEPLOY_KNOWN_HOSTS` | Строка `known_hosts` с проверенным ключом сервера |
-
-В переменных **репозитория** задайте `PIXELFLOW_DEPLOY_ENABLED=true`.
-Следующий успешный запуск на `main` скопирует конфигурацию в `~/pixelflow`,
-загрузит образы по SHA и проверит `/health` через веб-контейнер.
-
-## Деплой на виртуальной машине без домена
-
-На Linux ВМ установите Docker Engine с плагином Compose. Скопируйте проект на
-сервер, включая `src/PixelFlow.Infrastructure/Storage/LocalFileStorage.cs`.
-При первом запуске из корня проекта создайте `.env` с отдельными случайными
-значениями для PostgreSQL, RabbitMQ и JWT:
-
-```sh
-(
-  umask 077
-  set -Ce
-  postgres_password=$(openssl rand -hex 32)
-  rabbitmq_password=$(openssl rand -hex 32)
-  jwt_key=$(openssl rand -hex 32)
-  printf 'POSTGRES_PASSWORD=%s\nRABBITMQ_PASSWORD=%s\nJWT_KEY=%s\n' \
-    "$postgres_password" "$rabbitmq_password" "$jwt_key" > .env
-)
-```
-
-При повторном запуске используйте тот же `.env`. Команды ниже предполагают, что
-у вашей учётной записи есть доступ к Docker. При необходимости используйте `sudo`.
 
 ```sh
 docker compose -f docker-compose.deploy.yml up -d --build --wait

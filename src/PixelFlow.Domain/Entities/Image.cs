@@ -6,13 +6,20 @@ public class Image
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid OwnerId { get; private set; }
+    public bool IsPrivate { get; private set; }
     public Guid? CurrentVersionId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<ImageVersion> Versions => _versions;
 
     private Image() { }
 
-    public Image(Guid ownerId) => OwnerId = ownerId;
+    public Image(Guid ownerId, bool isPrivate = false)
+    {
+        OwnerId = ownerId;
+        IsPrivate = isPrivate;
+    }
+
+    public void SetVisibility(bool isPrivate) => IsPrivate = isPrivate;
 
     public ImageVersion AddVersion(string operation, string? parameters,
         string filePath, string contentType, long size, int width, int height)

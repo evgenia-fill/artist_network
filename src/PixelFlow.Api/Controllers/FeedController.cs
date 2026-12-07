@@ -15,6 +15,7 @@ public sealed class FeedController(AppDbContext db) : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> Get(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
@@ -38,7 +39,7 @@ public sealed class FeedController(AppDbContext db) : ControllerBase
 
         var query = db.Images
             .AsNoTracking()
-            .Where(x => visibleOwnerIds.Contains(x.OwnerId));
+            .Where(x => visibleOwnerIds.Contains(x.OwnerId) && (!x.IsPrivate || x.OwnerId == CurrentUserId));
 
         var totalCount = await query.CountAsync(ct);
 
@@ -77,6 +78,7 @@ public sealed class FeedController(AppDbContext db) : ControllerBase
                 image.Id,
                 image.OwnerId,
                 image.CreatedAt,
+                image.IsPrivate,
                 isMine = image.OwnerId == CurrentUserId,
                 likeCount = likeCounts.GetValueOrDefault(image.Id),
                 likedByMe = likedByMe.Contains(image.Id),

@@ -5,7 +5,7 @@ using PixelFlow.Domain.Entities;
 
 namespace PixelFlow.Application.UseCases.Images;
 
-public sealed record UploadImageCommand(Guid UserId, Stream Content, long Length);
+public sealed record UploadImageCommand(Guid UserId, Stream Content, long Length, bool IsPrivate = false);
 
 public sealed record UploadImageResult(Guid ImageId, ImageVersionDto Version);
 
@@ -32,7 +32,7 @@ public sealed class UploadImageHandler(
         var bytes = buffer.ToArray();
         var path = await storage.SaveAsync(bytes, info.Extension, ct);
 
-        var image = new Image(cmd.UserId);
+        var image = new Image(cmd.UserId, cmd.IsPrivate);
         var version = image.AddVersion("original", null, path, info.ContentType,
             bytes.Length, info.Width, info.Height);
 

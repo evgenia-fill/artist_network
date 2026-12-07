@@ -92,6 +92,31 @@ assert.ok((await file.arrayBuffer()).byteLength);
 assert.equal((await read(`${socialImage}/like`, { ...aliceAuth, method: 'PUT' })).likeCount, 1);
 assert.equal((await read('/api/profile/me', bobAuth)).likesReceived, 1);
 assert.equal((await read(`${socialImage}/like`, { ...aliceAuth, method: 'DELETE' })).likedByMe, false);
+
+const visibility = `${editorImage}/visibility`;
+assert.equal((await read(visibility, bobAuth)).isPrivate, false);
+await call(visibility, { ...aliceAuth, status: 404 });
+await call(visibility, { ...aliceAuth, method: 'PUT', json: { isPrivate: true }, status: 404 });
+await call(visibility, { ...bobAuth, method: 'PUT', json: {}, status: 400 });
+assert.equal((await read(visibility, { ...bobAuth, method: 'PUT', json: { isPrivate: true } })).isPrivate, true);
+assert.equal((await read(`${bobProfile}/images`, aliceAuth)).totalCount, 0);
+assert.equal((await read(bobProfile, aliceAuth)).imagesCount, 0);
+assert.equal((await read('/api/feed?scope=all', aliceAuth)).items.some(({ id }) => id === imageId), false);
+await call(`${socialImage}/file`, { ...aliceAuth, status: 404 });
+await call(`${socialImage}/like`, { ...aliceAuth, method: 'PUT', status: 404 });
+await call(`${socialImage}/like`, { ...aliceAuth, method: 'DELETE', status: 404 });
+assert.equal((await read(`${bobProfile}/images`, bobAuth)).items[0].isPrivate, true);
+await call(`${editorImage}/file`, bobAuth);
+assert.equal((await read(`${editorImage}/versions`, bobAuth)).length, 6);
+await read(visibility, { ...bobAuth, method: 'PUT', json: { isPrivate: false } });
+await call(`${socialImage}/file`, aliceAuth);
+
+upload.set('isPrivate', 'true');
+const privateUpload = await read('/api/images', { ...bobAuth, method: 'POST', body: upload, status: 201 });
+assert.equal((await read(`/api/images/${privateUpload.imageId}/visibility`, bobAuth)).isPrivate, true);
+await call(`/api/social/images/${privateUpload.imageId}/file`, { ...aliceAuth, status: 404 });
+assert.equal((await read(`${bobProfile}/images`, aliceAuth)).totalCount, 1);
+
 await call(`/api/friends/${bob.user.id}`, { ...aliceAuth, method: 'DELETE', status: 204 });
 await call(`${socialImage}/file`, { ...aliceAuth, status: 404 });
 

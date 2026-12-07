@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { authenticatedFetch } from './api.js';
-import { adjustments, apiAdjustments, changedOperations } from './operations.js';
+import { adjustments, apiAdjustments } from './operations.js';
 
 const tabs = [
   ['adjustments', 'Правки'],
@@ -13,26 +13,12 @@ const dateTime = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 });
 const date = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' });
-const operationNames = {
-  original: 'Оригинал',
-  rotate: 'Поворот',
-  flip: 'Отражение',
-  template: 'Шаблон правок',
-  brightness: 'Яркость',
-  contrast: 'Контраст',
-  blur: 'Размытие',
-};
-
-
-export function Identity({ user }) {
+export function Identity({ user, showInitial = true }) {
     const displayName = user?.name || user?.login || 'Пользователь';
-    const initial = displayName.charAt(0).toUpperCase();
 
     return (
         <div className="identity">
-            <div className="avatar">
-                {initial}
-            </div>
+            {showInitial && <div className="avatar" aria-hidden="true">{displayName.charAt(0).toUpperCase()}</div>}
 
             <div className="identity-info">
                 <strong>{displayName}</strong>
@@ -69,7 +55,6 @@ function Versions({ project, activeVersionId, onSelect, busy }) {
 
   return project.versions.toSorted((left, right) => right.number - left.number).map((version) => {
     const active = activeVersionId === version.id;
-    const operations = changedOperations(version.operations);
 
     return (
       <button
@@ -81,10 +66,6 @@ function Versions({ project, activeVersionId, onSelect, busy }) {
       >
         <b>v{version.number}</b>{' '}
         <time dateTime={version.created_at}>{dateTime.format(new Date(version.created_at))}</time>
-        <code>{version.operation
-          ? (operationNames[version.operation] ?? version.operation)
-          : (Object.keys(operations).length ? JSON.stringify(operations) : 'без изменений')}</code>
-        {version.result_file_id && <code>result_file_id: {version.result_file_id}</code>}
       </button>
     );
   });

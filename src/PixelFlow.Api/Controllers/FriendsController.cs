@@ -33,7 +33,7 @@ public sealed class FriendsController(AppDbContext db) : ControllerBase
                     user.Name,
                     user.Description,
                     friendship.CreatedAt,
-                    imagesCount = db.Images.Count(image => image.OwnerId == user.Id)
+                    imagesCount = db.Images.Count(image => image.OwnerId == user.Id && !image.IsPrivate)
                 })
             .OrderBy(x => x.Name)
             .ThenBy(x => x.Login)

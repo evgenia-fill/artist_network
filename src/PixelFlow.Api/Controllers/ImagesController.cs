@@ -31,10 +31,10 @@ public sealed class ImagesController(
 
     [HttpPost]
     [Consumes("multipart/form-data")]
-    public async Task<IActionResult> Upload(IFormFile file, CancellationToken ct)
+    public async Task<IActionResult> Upload(IFormFile file, CancellationToken ct, [FromForm] bool isPrivate = false)
     {
         await using var stream = file.OpenReadStream();
-        var result = await upload.HandleAsync(new UploadImageCommand(CurrentUserId, stream, file.Length), ct);
+        var result = await upload.HandleAsync(new UploadImageCommand(CurrentUserId, stream, file.Length, isPrivate), ct);
         return CreatedAtAction(nameof(GetFile), new { id = result.ImageId }, result);
     }
 

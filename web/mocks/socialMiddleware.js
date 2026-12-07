@@ -14,7 +14,8 @@ export async function handleSocial(request, response, state, sendJson, readJson)
   const missing = () => send(404, { message: 'Данные недоступны' });
   const isFriend = (id) => friends.some((friend) => friend.id === id);
   const canView = (id) => id === user.id || isFriend(id);
-  const byOwner = (id) => projects.filter((project) => project.ownerId === id);
+  const isVisible = (project) => project.ownerId === user.id || !project.isPrivate;
+  const byOwner = (id) => projects.filter((project) => project.ownerId === id && isVisible(project));
   const person = (item) => ({
     ...item,
     isFriend: isFriend(item.id),
@@ -25,6 +26,7 @@ export async function handleSocial(request, response, state, sendJson, readJson)
   const image = (project) => ({
     id: project.id,
     ownerId: project.ownerId,
+    isPrivate: project.isPrivate,
     owner: users.find((owner) => owner.id === project.ownerId),
     fileUrl: project.image.image_link,
     likeCount: project.likeCount,
@@ -46,7 +48,7 @@ export async function handleSocial(request, response, state, sendJson, readJson)
   if (pathname === '/api/feed' && method === 'GET') {
     const scope = searchParams.get('scope') ?? 'friends';
     const visible = scope === 'all' ? canView : scope === 'me' ? (id) => id === user.id : isFriend;
-    return paged(projects.filter(({ ownerId }) => visible(ownerId)).map(image));
+    return paged(projects.filter((project) => visible(project.ownerId) && isVisible(project)).map(image));
   }
 
   if (pathname === '/api/profile/me') {
@@ -102,7 +104,7 @@ export async function handleSocial(request, response, state, sendJson, readJson)
   const likeRoute = /^\/api\/social\/images\/([^/]+)\/like$/.exec(pathname);
   if (likeRoute && (method === 'PUT' || method === 'DELETE')) {
     const project = projects.find((item) => String(item.id) === likeRoute[1]);
-    if (!project || !canView(project.ownerId)) return missing();
+    if (!project || !canView(project.ownerId) || !isVisible(project)) return missing();
     const likedByMe = method === 'PUT';
     if (project.likedByMe !== likedByMe) {
       project.likedByMe = likedByMe;

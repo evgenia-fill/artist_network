@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PixelFlow.Application.Abstractions;
+using PixelFlow.Domain.Entities;
 using PixelFlow.Infrastructure.Persistence;
 
 namespace PixelFlow.Api.Controllers;
@@ -18,14 +19,14 @@ public sealed class SocialImagesController(
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet("{id:guid}/file")]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> GetFile(Guid id, CancellationToken ct)
     {
-        var image = await db.Images
-            .AsNoTracking()
+        var image = await AccessibleImages()
             .Include(x => x.Versions)
             .SingleOrDefaultAsync(x => x.Id == id, ct);
 
-        if (image is null || !await CanAccessAsync(image.OwnerId, ct))
+        if (image is null)
             return NotFound();
 
         var version = image.Versions.Single(x => x.Id == image.CurrentVersionId);
@@ -38,11 +39,7 @@ public sealed class SocialImagesController(
     [HttpPut("{id:guid}/like")]
     public async Task<IActionResult> Like(Guid id, CancellationToken ct)
     {
-        var image = await db.Images
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == id, ct);
-
-        if (image is null || !await CanAccessAsync(image.OwnerId, ct))
+        if (!await AccessibleImages().AnyAsync(x => x.Id == id, ct))
             return NotFound();
 
         var exists = await db.ImageLikes
@@ -68,11 +65,7 @@ public sealed class SocialImagesController(
     [HttpDelete("{id:guid}/like")]
     public async Task<IActionResult> Unlike(Guid id, CancellationToken ct)
     {
-        var image = await db.Images
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == id, ct);
-
-        if (image is null || !await CanAccessAsync(image.OwnerId, ct))
+        if (!await AccessibleImages().AnyAsync(x => x.Id == id, ct))
             return NotFound();
 
         var like = await db.ImageLikes
@@ -95,8 +88,9 @@ public sealed class SocialImagesController(
         });
     }
 
-    private Task<bool> CanAccessAsync(Guid ownerId, CancellationToken ct) =>
-        ownerId == CurrentUserId
-            ? Task.FromResult(true)
-            : db.Friendships.AnyAsync(x => x.UserId == CurrentUserId && x.FriendId == ownerId, ct);
+    private IQueryable<Image> AccessibleImages() =>
+        db.Images.AsNoTracking().Where(image =>
+            image.OwnerId == CurrentUserId ||
+            (!image.IsPrivate && db.Friendships.Any(friendship =>
+                friendship.UserId == CurrentUserId && friendship.FriendId == image.OwnerId)));
 }

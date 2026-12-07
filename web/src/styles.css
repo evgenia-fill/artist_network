@@ -140,6 +140,14 @@ header {
   gap: 8px;
 }
 
+.me .identity-info {
+  display: grid;
+}
+
+.me .identity-info span {
+  color: var(--mute);
+}
+
 .av {
   width: 30px;
   height: 30px;
@@ -207,6 +215,16 @@ h3 {
 
 .upload small {
   color: var(--mute);
+}
+
+.private-upload {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools .btn[aria-pressed="true"] {
+  border-color: var(--accent);
 }
 
 .proj {
@@ -342,14 +360,6 @@ input[type=range] {
 
 .ver.on {
   border-color: var(--accent);
-}
-
-.ver code {
-  display: block;
-  font: 12px/1.4 ui-monospace,monospace;
-  color: var(--mute);
-  margin-top: 4px;
-  word-break: break-word;
 }
 
 .fr {

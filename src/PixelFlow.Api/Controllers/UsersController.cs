@@ -53,7 +53,7 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
                 x.Name,
                 x.Description,
                 x.CreatedAt,
-                imagesCount = db.Images.Count(image => image.OwnerId == x.Id),
+                imagesCount = db.Images.Count(image => image.OwnerId == x.Id && !image.IsPrivate),
                 friendsCount = db.Friendships.Count(friendship => friendship.UserId == x.Id)
             })
             .ToListAsync(ct);
@@ -90,7 +90,7 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
                 x.Name,
                 x.Description,
                 x.CreatedAt,
-                imagesCount = db.Images.Count(image => image.OwnerId == x.Id),
+                imagesCount = db.Images.Count(image => image.OwnerId == x.Id && (!image.IsPrivate || x.Id == CurrentUserId)),
                 friendsCount = db.Friendships.Count(friendship => friendship.UserId == x.Id)
             })
             .SingleOrDefaultAsync(ct);
@@ -116,6 +116,7 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
     }
 
     [HttpGet("{id:guid}/images")]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> GetImages(
         Guid id,
         [FromQuery] int page = 1,
@@ -131,12 +132,11 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
         if (!canView)
             return NotFound(new { message = "Галерея недоступна." });
 
-        var totalCount = await db.Images
-            .CountAsync(x => x.OwnerId == id, ct);
-
-        var images = await db.Images
+        var query = db.Images
             .AsNoTracking()
-            .Where(x => x.OwnerId == id)
+            .Where(x => x.OwnerId == id && (!x.IsPrivate || id == CurrentUserId));
+        var totalCount = await query.CountAsync(ct);
+        var images = await query
             .Include(x => x.Versions)
             .OrderByDescending(x => x.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -163,6 +163,7 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
                 image.Id,
                 image.OwnerId,
                 image.CreatedAt,
+                image.IsPrivate,
                 likeCount = likeCounts.GetValueOrDefault(image.Id),
                 likedByMe = likedByMe.Contains(image.Id),
                 fileUrl = $"/api/social/images/{image.Id}/file",

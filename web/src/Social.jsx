@@ -79,6 +79,7 @@ function ImageCard({ image, ownId, openUser, openEditor, onUnauthorized }) {
             <div className="image-card-details">
                 {owner && <button className="text-button" onClick={() => openUser(owner.id)}>{owner.name}</button>}
                 <span>{currentVersion.width} × {currentVersion.height}</span>
+                {image.isPrivate && <span>Только мне</span>}
                 <button className="btn" aria-pressed={like.likedByMe} disabled={pending} onClick={toggleLike}>
                     {like.likedByMe ? '♥ Убрать лайк' : '♡ Поставить лайк'} · {like.likeCount}
                 </button>

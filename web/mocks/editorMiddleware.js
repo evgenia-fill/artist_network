@@ -5,6 +5,7 @@ import { handleSocial } from './socialMiddleware.js';
 const prefix = '/api/editor';
 const versionsRoute = /^\/projects\/([^/]+)\/versions(?:\/([^/]+)\/restore)?$/;
 const likeRoute = /^\/projects\/([^/]+)\/like$/;
+const visibilityRoute = /^\/projects\/([^/]+)\/visibility$/;
 
 function sendJson(response, status, data) {
   response.writeHead(status, {
@@ -51,6 +52,7 @@ function editorState() {
     return {
       id: project.id,
       ownerId: project.user_id,
+      isPrivate: false,
       currentVersionId: project.version_id,
       likeCount: project.likes,
       likedByMe: project.likedByMe ?? false,
@@ -100,14 +102,25 @@ export function mockEditor() {
         const { user, projects, usedBytes, quotaBytes, friends } = state;
         const visible = new Set([user.id, ...friends.map((friend) => friend.id)]);
         return sendJson(response, 200, {
-          user, projects: projects.filter(({ ownerId }) => visible.has(ownerId)), usedBytes, quotaBytes, friends,
+          user,
+          projects: projects.filter(({ ownerId, isPrivate }) => ownerId === user.id || (!isPrivate && visible.has(ownerId))),
+          usedBytes, quotaBytes, friends,
         });
       }
 
       const like = likeRoute.exec(route);
-      const match = like ?? versionsRoute.exec(route);
+      const visibility = visibilityRoute.exec(route);
+      const match = like ?? visibility ?? versionsRoute.exec(route);
       const project = match && state.projects.find((item) => String(item.id) === match[1]);
       if (!project) return sendJson(response, 404, { message: 'Маршрут или проект не найден' });
+
+      if (visibility && request.method === 'PUT') {
+        if (project.ownerId !== state.user.id) return sendJson(response, 404, { message: 'Проект не найден' });
+        const data = await readJson(request).catch(() => null);
+        if (typeof data?.isPrivate !== 'boolean') return sendJson(response, 400, { message: 'Укажите видимость проекта' });
+        project.isPrivate = data.isPrivate;
+        return sendJson(response, 200, { isPrivate: project.isPrivate });
+      }
 
       if (like) {
         if (request.method !== 'PUT' && request.method !== 'DELETE') {
