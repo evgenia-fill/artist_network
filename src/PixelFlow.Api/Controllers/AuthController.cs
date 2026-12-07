@@ -24,24 +24,27 @@ public sealed class AuthController(
         CancellationToken ct)
     {
         var login = NormalizeLogin(request.Login);
+        var name = NormalizeName(request.Name, login);
+        var description = NormalizeDescription(request.Description);
 
         if (login is null ||
+            name is null ||
             string.IsNullOrWhiteSpace(request.Password) ||
             request.Password.Length < 8)
         {
             return BadRequest(new
             {
-                message = "Логин: 3–32 символа, латиница, цифры или _. Пароль: минимум 8 символов."
+                message = "Логин: 3–32 символа, латиница, цифры или _. Имя: 2–100 символов. Пароль: минимум 8 символов."
             });
         }
 
         if (await db.Users.AnyAsync(x => x.Login == login, ct))
             return Conflict(new { message = "Логин уже занят." });
 
-        var user = new User(login, "temporary");
+        var user = new User(login, "temporary", name, description);
         var hash = hasher.HashPassword(user, request.Password);
 
-        user = new User(login, hash);
+        user = new User(login, hash, name, description);
 
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
@@ -123,7 +126,9 @@ public sealed class AuthController(
             user = new
             {
                 id = user.Id,
-                login = user.Login
+                login = user.Login,
+                name = user.Name,
+                description = user.Description
             }
         };
     }
@@ -142,5 +147,28 @@ public sealed class AuthController(
             char.IsAsciiLetterOrDigit(c) || c == '_')
             ? login
             : null;
+    }
+
+    private static string? NormalizeName(string? value, string? fallback)
+    {
+        var name = string.IsNullOrWhiteSpace(value)
+            ? fallback
+            : value.Trim();
+
+        return string.IsNullOrWhiteSpace(name) || name.Length is < 2 or > 100
+            ? null
+            : name;
+    }
+
+    private static string? NormalizeDescription(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var description = value.Trim();
+
+        return description.Length > 255
+            ? null
+            : description;
     }
 }
