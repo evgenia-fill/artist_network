@@ -19,7 +19,7 @@ public static class DependencyInjection
         services.AddScoped<ApplyImageTemplateHandler>();
         services.AddScoped<CreateJobHandler>();
         services.AddScoped<GetJobHandler>();
-        
+
         return services;
     }
 }

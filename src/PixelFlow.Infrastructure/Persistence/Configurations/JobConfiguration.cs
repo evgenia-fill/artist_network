@@ -21,7 +21,7 @@ public sealed class JobConfiguration : IEntityTypeConfiguration<Job>
         b.HasIndex(j => j.UserId);
         b.HasIndex(j => j.ImageId);
         b.HasIndex(j => new { j.Status, j.LeaseUntil });
-        b.HasIndex(j => new { j.Status, j.NextAttemptAt });   
+        b.HasIndex(j => new { j.Status, j.NextAttemptAt });
 
         b.HasOne<Image>().WithMany().HasForeignKey(j => j.ImageId).OnDelete(DeleteBehavior.Cascade);
     }

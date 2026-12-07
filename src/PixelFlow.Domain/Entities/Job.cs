@@ -27,7 +27,7 @@ public class Job
         Operation = operation;
         Parameters = parameters;
     }
-    
+
     public void Complete(Guid resultVersionId)
     {
         Status = JobStatus.Completed;
