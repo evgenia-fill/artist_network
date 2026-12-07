@@ -20,12 +20,19 @@ public sealed class CreateJobHandler(
         if (image is null || image.OwnerId != cmd.UserId)
             throw new NotFoundException("Изображение не найдено");
 
+        foreach (var step in cmd.Steps)
+        {
+            if (step is AdjustEditStep adjust)
+                PixelFlow.Application.UseCases.Images.AdjustImageHandler.Validate(adjust.Type, adjust.Value);
+        }
+
         var parameters = JsonSerializer.Serialize(new
         {
             steps = cmd.Steps.Select(step => step switch
             {
                 RotateEditStep r => (object)new { type = "rotate", degrees = (int)r.Angle },
                 FlipEditStep f => new { type = "flip", axis = f.Axis.ToString().ToLowerInvariant() },
+                AdjustEditStep a => new { type = a.Type, value = a.Value },
                 _ => throw new ValidationException("Неподдерживаемое действие")
             }).ToArray()
         });

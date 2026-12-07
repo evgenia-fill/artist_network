@@ -130,7 +130,7 @@ public sealed class ProcessJobHandlerTests
         }
 
         public Task AddAsync(Job value, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
 
         public Task SaveChangesAsync(CancellationToken ct = default)
         {
@@ -140,10 +140,11 @@ public sealed class ProcessJobHandlerTests
 
         public Task<IReadOnlyList<Job>> FindRecoverableAsync(DateTimeOffset now,
             DateTimeOffset stalePendingBefore, int batchSize, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult<IReadOnlyList<Job>>([]);
 
         public Task<bool> MarkExhaustedFailedAsync(Guid jobId, int maxAttempts, string error,
-            DateTimeOffset now, CancellationToken ct = default) => throw new NotImplementedException();
+            DateTimeOffset now, CancellationToken ct = default) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeImages(Image image) : IImageRepository
@@ -152,13 +153,13 @@ public sealed class ProcessJobHandlerTests
             Task.FromResult<Image?>(image);
 
         public Task<IReadOnlyList<Image>> ListByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult<IReadOnlyList<Image>>([]);
 
         public Task AddAsync(Image value, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
 
         public Task SaveChangesAsync(CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
     }
 
     private sealed class FakeStorage : IFileStorage
@@ -177,13 +178,27 @@ public sealed class ProcessJobHandlerTests
             throw new IOException("Не удалось обработать файл");
 
         public Task<ImageInfo> ReadInfoAsync(Stream input, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult(new ImageInfo(100, 100, "image/jpeg", ".jpg"));
 
         public Task<ProcessedImage> RotateAsync(Stream input, RotationAngle angle,
-            CancellationToken ct = default) => throw new NotImplementedException();
+            CancellationToken ct = default) =>
+            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
 
         public Task<ProcessedImage> FlipAsync(Stream input, FlipAxis axis,
-            CancellationToken ct = default) => throw new NotImplementedException();
+            CancellationToken ct = default) =>
+            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
+
+        public Task<ProcessedImage> AdjustBrightnessAsync(Stream input, float value,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
+
+        public Task<ProcessedImage> AdjustContrastAsync(Stream input, float value,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
+
+        public Task<ProcessedImage> ApplyBlurAsync(Stream input, float sigma,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
     }
 
     private sealed class MissingImages : IImageRepository
@@ -192,29 +207,46 @@ public sealed class ProcessJobHandlerTests
             Task.FromResult<Image?>(null);
 
         public Task<IReadOnlyList<Image>> ListByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult<IReadOnlyList<Image>>([]);
 
         public Task AddAsync(Image value, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
 
         public Task SaveChangesAsync(CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
     }
 
     private sealed class SuccessfulProcessor : IImageProcessor
     {
-        public Task<ProcessedImage> ApplyTemplateAsync(Stream input,
-            IReadOnlyList<ImageEditStep> steps, CancellationToken ct = default) =>
-            Task.FromResult(new ProcessedImage([1, 2, 3], "image/jpeg", ".jpg", 100, 100));
+        private static ProcessedImage CreateProcessedImage() =>
+            new([1, 2, 3], "image/jpeg", ".jpg", 100, 100);
 
         public Task<ImageInfo> ReadInfoAsync(Stream input, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult(new ImageInfo(100, 100, "image/jpeg", ".jpg"));
 
         public Task<ProcessedImage> RotateAsync(Stream input, RotationAngle angle,
-            CancellationToken ct = default) => throw new NotImplementedException();
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
 
         public Task<ProcessedImage> FlipAsync(Stream input, FlipAxis axis,
-            CancellationToken ct = default) => throw new NotImplementedException();
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
+
+        public Task<ProcessedImage> AdjustBrightnessAsync(Stream input, float value,
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
+
+        public Task<ProcessedImage> AdjustContrastAsync(Stream input, float value,
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
+
+        public Task<ProcessedImage> ApplyBlurAsync(Stream input, float sigma,
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
+
+        public Task<ProcessedImage> ApplyTemplateAsync(Stream input,
+            IReadOnlyList<ImageEditStep> steps, CancellationToken ct = default) =>
+            Task.FromResult(CreateProcessedImage());
     }
 
     private sealed class FakePublisher : IJobEventPublisher
@@ -235,6 +267,6 @@ public sealed class ProcessJobHandlerTests
         }
 
         public Task PublishCreatedAsync(Job job, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.CompletedTask;
     }
 }

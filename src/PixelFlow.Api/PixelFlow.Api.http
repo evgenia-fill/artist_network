@@ -1,69 +1,113 @@
 @host = http://localhost:5193
+@login = artist124
+@password = ArtistPassword123
 
-### 1. Загрузка
+### 0. Регистрация (выполнить один раз; если пользователь уже существует, пропустить)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "login": "{{login}}",
+  "password": "{{password}}"
+}
+
+### 1. Вход
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "{{login}}",
+  "password": "{{password}}"
+}
+
+> {%
+    const body = response.body;
+    const token = body && (body.token || body.accessToken || body.access_token || body.jwt);
+    if (!token) {
+        throw new Error("JWT не найден в ответе login. Проверьте тело ответа и имя поля с токеном.");
+    }
+    client.global.set("token", token);
+%}
+
+### 2. Загрузка изображения
 POST {{host}}/api/images
-Content-Type: multipart/form-data; boundary=b
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjNlNzJhZDNkLWQyOGMtNDE4MC05YjkwLTNmN2FiYmM0NTA1NCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhcnRpc3QxMjQiLCJleHAiOjE3OTY3MDQ4NTQsImlzcyI6IlBpeGVsRmxvdyIsImF1ZCI6IlBpeGVsRmxvdyJ9.zU66jZr006Sfae-86KFlEElw-BsiXNnZvv-EGQZUDMo
+Content-Type: multipart/form-data; boundary=boundary
 
---b
+--boundary
 Content-Disposition: form-data; name="file"; filename="test.jpg"
 Content-Type: image/jpeg
 
 < ./test.jpg
---b--
+--boundary--
 
 > {%
-    client.global.set("imageId", response.body.imageId);
-    client.global.set("version1", response.body.version.id);
+    const body = response.body;
+    if (!body || !body.imageId || !body.version || !body.version.id) {
+        throw new Error("Не удалось получить imageId/version.id. Проверьте статус и тело ответа.");
+    }
+    client.global.set("imageId", body.imageId);
+    client.global.set("version1", body.version.id);
 %}
 
-### 2. Поворот на 90
+### 3. Поворот на 90 градусов
 POST {{host}}/api/images/{{imageId}}/rotate
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "degrees": 90 }
+{
+  "degrees": 90
+}
 
-### 3. Отражение
+### 4. Отражение по горизонтали
 POST {{host}}/api/images/{{imageId}}/flip
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "axis": "horizontal" }
+{
+  "axis": "horizontal"
+}
 
-### 4. История версий
+### 5. История версий
 GET {{host}}/api/images/{{imageId}}/versions
+Authorization: Bearer {{token}}
 
-### 5. Откат к версии 1
+### 6. Откат к первой версии
 POST {{host}}/api/images/{{imageId}}/versions/{{version1}}/restore
+Authorization: Bearer {{token}}
 
-### 6. Сброс
+### 7. Сброс изображения
 POST {{host}}/api/images/{{imageId}}/reset
+Authorization: Bearer {{token}}
 
-### 7. Текущий файл
+### 8. Получить текущий файл
 GET {{host}}/api/images/{{imageId}}/file
+Authorization: Bearer {{token}}
 
-### 8. Чужой пользователь (ожидаем 404)
-GET {{host}}/api/images/{{imageId}}/versions
-X-User-Id: 22222222-2222-2222-2222-222222222222
-
-### 9. Неверный угол (ожидаем 400)
+### 9. Проверка: неверный угол (ожидается 400)
 POST {{host}}/api/images/{{imageId}}/rotate
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "degrees": 45 }
+{
+  "degrees": 45
+}
 
-### 10. Не картинка (ожидаем 400): подставьте любой текстовый файл
+### 10. Проверка: загрузка не изображения (ожидается 400)
 POST {{host}}/api/images
-Content-Type: multipart/form-data; boundary=b
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=boundary
 
---b
+--boundary
 Content-Disposition: form-data; name="file"; filename="fake.jpg"
 Content-Type: image/jpeg
 
 < ./PixelFlow.Api.http
---b--
+--boundary--
 
-### 11. Применить один шаблон (поворот + отражение) к изображению
-### Для нескольких фотографий добавьте их GUID в imageIds (максимум 10).
+### 11. Применить шаблон: поворот + отражение
 POST {{host}}/api/images/batch/apply-template
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -74,46 +118,70 @@ Content-Type: application/json
   ]
 }
 
-### 11. Создать задачу (ожидаем 202 и Status: Pending)
+### 12. Создать фоновую задачу (ожидается 202)
 POST {{host}}/api/images/{{imageId}}/jobs
-Content-Type: application/json
-
-{ "steps": [ { "type": "rotate", "degrees": 90 }, { "type": "flip", "axis": "horizontal" } ] }
-
-> {% client.global.set("jobId", response.body.id); %}
-
-### 12. Статус задачи
-GET {{host}}/api/jobs/{{jobId}}
-
-### 13. Чужая задача (ожидаем 404)
-GET {{host}}/api/jobs/{{jobId}}
-X-User-Id: 22222222-2222-2222-2222-222222222222
-
-### 14. Пустой список шагов (ожидаем 400)
-POST {{host}}/api/images/{{imageId}}/jobs
-Content-Type: application/json
-
-{ "steps": [] }
-
-
-### Регистрация
-POST http://localhost:5193/api/auth/register
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "login": "artist123",
-  "password": "ArtistPassword123"
+  "steps": [
+    { "type": "rotate", "degrees": 90 },
+    { "type": "flip", "axis": "horizontal" }
+  ]
 }
 
-### Вход
-POST http://localhost:5193/api/auth/login
+> {%
+    const body = response.body;
+    if (!body || !body.id) {
+        throw new Error("Не удалось получить id задачи. Проверьте статус и тело ответа.");
+    }
+    client.global.set("jobId", body.id);
+%}
+
+### 13. Получить статус задачи
+GET {{host}}/api/jobs/{{jobId}}
+Authorization: Bearer {{token}}
+
+### 14. Проверка: пустой список шагов (ожидается 400)
+POST {{host}}/api/images/{{imageId}}/jobs
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "login": "artist123",
-  "password": "ArtistPassword123"
+  "steps": []
 }
 
-### Получить друзей
-GET http://localhost:5193/api/friends
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjM5YzYzNDA4LTk0MDctNDNkMC1hNDkxLWY5NmRiMGU3MTdlMSIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhcnRpc3QxMjMiLCJleHAiOjE3OTU1MDU5NDEsImlzcyI6IlBpeGVsRmxvdyIsImF1ZCI6IlBpeGVsRmxvdyJ9.HERdriCxkiUJ9GyoDk9AQc0lxyx5Lotelc1Yg0lXicY
+### 15. Получить друзей
+GET {{host}}/api/friends
+Authorization: Bearer {{token}}
+
+### 16. Изменение яркости
+POST {{host}}/api/images/{{imageId}}/brightness
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 0.9
+}
+
+### 17. Изменение контрастности
+POST {{host}}/api/images/{{imageId}}/contrast
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 2
+}
+
+### 18. Размытие
+POST {{host}}/api/images/{{imageId}}/blur
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 10
+}
+
+### 19. Получить изображение 
+GET {{host}}/api/images/{{imageId}}/file
+Authorization: Bearer {{token}}

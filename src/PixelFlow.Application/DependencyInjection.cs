@@ -10,6 +10,7 @@ public static class DependencyInjection
     {
         services.AddScoped<RotateImageHandler>();
         services.AddScoped<FlipImageHandler>();
+        services.AddScoped<AdjustImageHandler>();
         services.AddScoped<ResetImageHandler>();
         services.AddScoped<RestoreVersionHandler>();
         services.AddScoped<GetVersionsHandler>();

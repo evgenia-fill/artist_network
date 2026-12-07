@@ -32,9 +32,13 @@ public sealed class ApplyImageTemplateHandler(
 
         foreach (var step in cmd.Steps)
         {
+            if (step is AdjustEditStep adjustment)
+                AdjustImageHandler.Validate(adjustment.Type, adjustment.Value);
+
             if (step is not (RotateEditStep { Angle: RotationAngle.Degrees90 or
                 RotationAngle.Degrees180 or RotationAngle.Degrees270 } or
-                FlipEditStep { Axis: FlipAxis.Horizontal or FlipAxis.Vertical }))
+                FlipEditStep { Axis: FlipAxis.Horizontal or FlipAxis.Vertical } or
+                AdjustEditStep { Type: "brightness" or "contrast" or "blur" }))
                 throw new ValidationException("Шаблон содержит неподдерживаемое действие");
         }
 
@@ -53,6 +57,7 @@ public sealed class ApplyImageTemplateHandler(
             {
                 RotateEditStep rotate => (object)new { type = "rotate", degrees = (int)rotate.Angle },
                 FlipEditStep flip => new { type = "flip", axis = flip.Axis.ToString().ToLowerInvariant() },
+                AdjustEditStep adjust => new { type = adjust.Type, value = adjust.Value },
                 _ => throw new ValidationException("Шаблон содержит неподдерживаемое действие")
             }).ToArray()
         });

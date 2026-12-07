@@ -35,6 +35,15 @@ public sealed class ImageSharpProcessor : IImageProcessor
     public Task<ProcessedImage> FlipAsync(Stream input, FlipAxis axis, CancellationToken ct = default) =>
         ProcessAsync(input, image => image.Mutate(x => x.Flip(GetFlipMode(axis))), ct);
 
+    public Task<ProcessedImage> AdjustBrightnessAsync(Stream input, float value, CancellationToken ct = default) =>
+        ProcessAsync(input, image => image.Mutate(x => x.Brightness(value)), ct);
+
+    public Task<ProcessedImage> AdjustContrastAsync(Stream input, float value, CancellationToken ct = default) =>
+        ProcessAsync(input, image => image.Mutate(x => x.Contrast(value)), ct);
+
+    public Task<ProcessedImage> ApplyBlurAsync(Stream input, float sigma, CancellationToken ct = default) =>
+        ProcessAsync(input, image => { if (sigma > 0) image.Mutate(x => x.GaussianBlur(sigma)); }, ct);
+
     public Task<ProcessedImage> ApplyTemplateAsync(
         Stream input, IReadOnlyList<ImageEditStep> steps, CancellationToken ct = default) =>
         ProcessAsync(input, image => image.Mutate(context =>
@@ -48,6 +57,15 @@ public sealed class ImageSharpProcessor : IImageProcessor
                         break;
                     case FlipEditStep flip:
                         context.Flip(GetFlipMode(flip.Axis));
+                        break;
+                    case AdjustEditStep adjust:
+                        switch (adjust.Type)
+                        {
+                            case "brightness": context.Brightness(adjust.Value); break;
+                            case "contrast": context.Contrast(adjust.Value); break;
+                            case "blur": if (adjust.Value > 0) context.GaussianBlur(adjust.Value); break;
+                            default: throw new ValidationException("Неизвестный тип настройки изображения");
+                        }
                         break;
                     default:
                         throw new ValidationException("Шаблон содержит неподдерживаемое действие");

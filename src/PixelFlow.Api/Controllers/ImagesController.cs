@@ -18,6 +18,7 @@ public sealed class ImagesController(
     GetImageFileHandler getFile,
     RotateImageHandler rotate,
     FlipImageHandler flip,
+    AdjustImageHandler adjust,
     ResetImageHandler reset,
     RestoreVersionHandler restore,
     GetVersionsHandler getVersions,
@@ -65,6 +66,24 @@ public sealed class ImagesController(
         return Ok(version);
     }
 
+    [HttpPost("{id:guid}/brightness")]
+    public Task<ActionResult<ImageVersionDto>> Brightness(Guid id, AdjustImageRequest request, CancellationToken ct) =>
+        Adjust(id, "brightness", request, ct);
+
+    [HttpPost("{id:guid}/contrast")]
+    public Task<ActionResult<ImageVersionDto>> Contrast(Guid id, AdjustImageRequest request, CancellationToken ct) =>
+        Adjust(id, "contrast", request, ct);
+
+    [HttpPost("{id:guid}/blur")]
+    public Task<ActionResult<ImageVersionDto>> Blur(Guid id, AdjustImageRequest request, CancellationToken ct) =>
+        Adjust(id, "blur", request, ct);
+
+    private async Task<ActionResult<ImageVersionDto>> Adjust(Guid id, string type, AdjustImageRequest request, CancellationToken ct)
+    {
+        var version = await adjust.HandleAsync(new AdjustImageCommand(CurrentUserId, id, type, request.Value), ct);
+        return Ok(version);
+    }
+
     [HttpPost("batch/apply-template")]
     public async Task<ActionResult<IReadOnlyList<AppliedImageTemplate>>> ApplyTemplate(
         ApplyImageTemplateRequest request, CancellationToken ct)
@@ -99,7 +118,15 @@ public sealed class ImagesController(
             return new FlipEditStep(Enum.Parse<FlipAxis>(step.Axis!, ignoreCase: true));
         }
 
-        throw new ValidationException("Допустимые действия: rotate, flip");
+        if (step.Type is not null && new[] { "brightness", "contrast", "blur" }.Contains(step.Type, StringComparer.OrdinalIgnoreCase))
+        {
+            if (step.Value is null || step.Degrees is not null || step.Axis is not null)
+                throw new ValidationException("Для настройки изображения укажите только value");
+            var type = step.Type.ToLowerInvariant();
+            AdjustImageHandler.Validate(type, step.Value.Value);
+            return new AdjustEditStep(type, step.Value.Value);
+        }
+        throw new ValidationException("Допустимые действия: rotate, flip, brightness, contrast, blur");
     }
     
     [HttpPost("{id:guid}/jobs")]

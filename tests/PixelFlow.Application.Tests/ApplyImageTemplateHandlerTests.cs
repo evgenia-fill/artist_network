@@ -158,14 +158,50 @@ public sealed class ApplyImageTemplateHandlerTests
     {
         public int CallCount { get; private set; }
 
-        public Task<ImageInfo> ReadInfoAsync(Stream input, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public Task<ImageInfo> ReadInfoAsync(Stream input, CancellationToken ct = default)
+        {
+            return Task.FromResult(new ImageInfo(100, 100, "image/jpeg", ".jpg"));
+        }
 
-        public Task<ProcessedImage> RotateAsync(Stream input, RotationAngle angle, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public Task<ProcessedImage> RotateAsync(
+            Stream input, RotationAngle angle, CancellationToken ct = default)
+        {
+            CallCount++;
+            return Task.FromResult(
+                new ProcessedImage([67, 68], "image/jpeg", ".jpg", 100, 100));
+        }
 
-        public Task<ProcessedImage> FlipAsync(Stream input, FlipAxis axis, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public Task<ProcessedImage> FlipAsync(
+            Stream input, FlipAxis axis, CancellationToken ct = default)
+        {
+            CallCount++;
+            return Task.FromResult(
+                new ProcessedImage([67, 68], "image/jpeg", ".jpg", 100, 100));
+        }
+
+        public Task<ProcessedImage> AdjustBrightnessAsync(
+            Stream input, float value, CancellationToken ct = default)
+        {
+            CallCount++;
+            return Task.FromResult(
+                new ProcessedImage([67, 68], "image/jpeg", ".jpg", 100, 100));
+        }
+
+        public Task<ProcessedImage> AdjustContrastAsync(
+            Stream input, float value, CancellationToken ct = default)
+        {
+            CallCount++;
+            return Task.FromResult(
+                new ProcessedImage([67, 68], "image/jpeg", ".jpg", 100, 100));
+        }
+
+        public Task<ProcessedImage> ApplyBlurAsync(
+            Stream input, float sigma, CancellationToken ct = default)
+        {
+            CallCount++;
+            return Task.FromResult(
+                new ProcessedImage([67, 68], "image/jpeg", ".jpg", 100, 100));
+        }
 
         public Task<ProcessedImage> ApplyTemplateAsync(
             Stream input, IReadOnlyList<ImageEditStep> steps, CancellationToken ct = default)

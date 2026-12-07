@@ -2,6 +2,7 @@ using System.Text.Json;
 using PixelFlow.Application.Abstractions;
 using PixelFlow.Application.Exceptions;
 using PixelFlow.Application.Models;
+using PixelFlow.Application.UseCases.Images;
 
 namespace PixelFlow.Application.UseCases.Jobs;
 
@@ -81,6 +82,13 @@ public sealed class ProcessJobHandler(
                 case "flip":
                     steps.Add(new FlipEditStep(
                         Enum.Parse<FlipAxis>(s.GetProperty("axis").GetString()!, ignoreCase: true)));
+                    break;
+                case "brightness":
+                case "contrast":
+                case "blur":
+                    var value = s.GetProperty("value").GetSingle();
+                    AdjustImageHandler.Validate(type!, value);
+                    steps.Add(new AdjustEditStep(type!, value));
                     break;
                 default:
                     throw new ValidationException($"Неизвестный тип шага: {type}");
