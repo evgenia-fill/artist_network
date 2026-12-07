@@ -35,8 +35,11 @@ public sealed class ApplyImageTemplateHandler(
             if (step is AdjustEditStep adjustment)
                 AdjustImageHandler.Validate(adjustment.Type, adjustment.Value);
 
-            if (step is not (RotateEditStep { Angle: RotationAngle.Degrees90 or
-                RotationAngle.Degrees180 or RotationAngle.Degrees270 } or
+            if (step is not (RotateEditStep
+                {
+                    Angle: RotationAngle.Degrees90 or
+                RotationAngle.Degrees180 or RotationAngle.Degrees270
+                } or
                 FlipEditStep { Axis: FlipAxis.Horizontal or FlipAxis.Vertical } or
                 AdjustEditStep { Type: "brightness" or "contrast" or "blur" }))
                 throw new ValidationException("Шаблон содержит неподдерживаемое действие");
