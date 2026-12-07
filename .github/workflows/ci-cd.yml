@@ -1,0 +1,131 @@
+name: PixelFlow CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pixelflow-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - run: dotnet test PixelFlow.sln --configuration Release
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build -- --mode mock --outDir dist/mock
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: smoke-postgres
+      RABBITMQ_PASSWORD: smoke-rabbitmq
+      JWT_KEY: smoke-test-key-for-ci-at-least-32-bytes
+      PIXELFLOW_IMAGE_TAG: ${{ github.sha }}
+      COMPOSE_PROJECT_NAME: pixelflow-ci
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: docker compose -f docker-compose.deploy.yml --profile observability up -d --build --wait --wait-timeout 240
+      - run: node .github/scripts/smoke.mjs
+      - name: Container logs
+        if: failure()
+        run: docker compose -f docker-compose.deploy.yml --profile observability logs --tail=150
+      - name: Remove the test stack
+        if: always()
+        run: docker compose -f docker-compose.deploy.yml --profile observability down -v
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend, frontend, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and publish API, Worker and Web
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POSTGRES_PASSWORD: unused-at-build-time
+          RABBITMQ_PASSWORD: unused-at-build-time
+          JWT_KEY: unused-at-build-time
+          PIXELFLOW_IMAGE_TAG: ${{ github.sha }}
+        run: |
+          export PIXELFLOW_IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
+          export PIXELFLOW_IMAGE_SOURCE="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker compose -f docker-compose.deploy.yml build api worker web
+          docker compose -f docker-compose.deploy.yml push api worker web
+
+  deploy:
+    if: vars.PIXELFLOW_DEPLOY_ENABLED == 'true'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Deploy the published revision over SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.PIXELFLOW_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.PIXELFLOW_DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.PIXELFLOW_DEPLOY_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.PIXELFLOW_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_HOST:?}" "${DEPLOY_USER:?}" "${DEPLOY_KEY:?}" "${DEPLOY_KNOWN_HOSTS:?}"
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/pixelflow"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          ssh_opts=(-i "$HOME/.ssh/pixelflow" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          ssh "${ssh_opts[@]}" -l "$DEPLOY_USER" -- "$DEPLOY_HOST" 'mkdir -p ~/pixelflow/observability && test -f ~/pixelflow/.env'
+          scp "${ssh_opts[@]}" docker-compose.deploy.yml "$DEPLOY_USER@$DEPLOY_HOST:pixelflow/"
+          scp "${ssh_opts[@]}" observability/prometheus.yml observability/rabbitmq-enabled-plugins "$DEPLOY_USER@$DEPLOY_HOST:pixelflow/observability/"
+          ssh "${ssh_opts[@]}" -l "$DEPLOY_USER" -- "$DEPLOY_HOST" bash -se -- "ghcr.io/${GITHUB_REPOSITORY,,}" "$GITHUB_SHA" <<'REMOTE'
+          cd ~/pixelflow
+          export PIXELFLOW_IMAGE_PREFIX="$1" PIXELFLOW_IMAGE_TAG="$2"
+          docker compose -f docker-compose.deploy.yml pull api worker web
+          docker compose -f docker-compose.deploy.yml up -d --no-build --wait --wait-timeout 180
+          docker compose -f docker-compose.deploy.yml exec -T web wget -qO- http://127.0.0.1/health
+          REMOTE

@@ -5,6 +5,8 @@ export default function AuthScreen({ onAuthenticated }) {
     const [mode, setMode] = useState('login');
     const [loginValue, setLoginValue] = useState('');
     const [password, setPassword] = useState('');
+    const [name, setName] = useState('');
+    const [description, setDescription] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -16,7 +18,7 @@ export default function AuthScreen({ onAuthenticated }) {
         try {
             const user = mode === 'login'
                 ? await login(loginValue, password)
-                : await register(loginValue, password);
+                : await register(loginValue, password, name, description);
 
             onAuthenticated(user);
         } catch (err) {
@@ -41,8 +43,21 @@ export default function AuthScreen({ onAuthenticated }) {
                     value={loginValue}
                     onChange={e => setLoginValue(e.target.value)}
                     autoComplete="username"
+                    minLength={3}
+                    maxLength={32}
                     required
                 />
+
+                {mode === 'register' && (
+                    <>
+                        <label htmlFor="register-name">Имя</label>
+                        <input id="register-name" value={name} onChange={(event) => setName(event.target.value)}
+                            autoComplete="name" minLength={2} maxLength={100} />
+                        <label htmlFor="register-description">О себе</label>
+                        <textarea id="register-description" value={description}
+                            onChange={(event) => setDescription(event.target.value)} maxLength={255} rows={3} />
+                    </>
+                )}
 
                 <label htmlFor="password">Пароль</label>
                 <input

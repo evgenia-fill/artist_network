@@ -57,7 +57,7 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible,input:focus-visible {
+button:focus-visible,input:focus-visible,textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -76,6 +76,7 @@ button:focus-visible,input:focus-visible {
 header {
   grid-column: 1/-1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 10px 16px;
@@ -510,12 +511,16 @@ button:disabled {
   margin: 0 0 10px;
 }
 
-.auth-card input {
+.auth-card input,
+.auth-card textarea,
+.social input,
+.social textarea {
   padding: 11px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--bg);
   color: var(--ink);
+  font: inherit;
 }
 
 .auth-error {
@@ -528,4 +533,100 @@ button:disabled {
   color: var(--accent);
   cursor: pointer;
   font: inherit;
+}
+
+.section-nav,
+.social-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-nav [aria-current="page"] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.social {
+  grid-column: 1 / -1;
+  display: block;
+  padding: clamp(16px, 4vw, 48px);
+  overflow: auto;
+}
+
+.social > * {
+  max-width: 1100px;
+  margin-inline: auto;
+}
+
+.social h1 {
+  margin-top: 0;
+}
+
+.social-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+
+.social-actions {
+  margin-block: 16px;
+}
+
+.social-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.person,
+.profile-form,
+.image-card-details {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  justify-items: start;
+}
+
+.profile-form {
+  max-width: 1100px;
+}
+
+.profile-form label {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 420px);
+}
+
+.profile-form textarea,
+.auth-card textarea {
+  resize: vertical;
+}
+
+.image-card > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--canvas);
+}
+
+.text-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+
+.text-button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1100px) {
+  .section-nav {
+    order: 2;
+    width: 100%;
+  }
 }

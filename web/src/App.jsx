@@ -1,19 +1,31 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorSidebar, Identity } from './EditorSidebar.jsx';
 import {
     loadEditor,
+    loadProject,
+    getJob,
     mockMode,
     resetImage,
     restoreVersion,
     saveVersion,
     setProjectLike,
+    startJob,
     uploadImage,
 } from './editorApi.js';
-import { defaults, imageFilter } from './operations.js';
+import { defaults, editSteps, imageFilter } from './operations.js';
 import AuthScreen from './AuthScreen.jsx';
 import { getToken, getAuthUser, clearSession } from './auth.js';
 import AuthenticatedImage from './AuthenticatedImage.jsx';
+import Social from './Social.jsx';
+
+const sections = [
+    ['editor', 'Редактор'],
+    ['feed', 'Лента'],
+    ['people', 'Пользователи'],
+    ['friends', 'Друзья'],
+    ['profile', 'Мой профиль'],
+];
 
 function megabytes(bytes) {
     return `${(bytes / 1_000_000).toFixed(1)} МБ`;
@@ -34,6 +46,8 @@ function Header({
                     onReturn,
                     busy,
                     onLogout,
+                    screen,
+                    onNavigate,
                 }) {
     function toggleTheme() {
         const { dataset } = document.documentElement;
@@ -50,6 +64,13 @@ function Header({
             </div>
 
             <div className="sp" />
+
+            <nav className="section-nav" aria-label="Разделы">
+                {sections.map(([id, label]) => (
+                    <button key={id} className="btn" aria-current={screen === id ? 'page' : undefined}
+                        disabled={busy} onClick={() => onNavigate(id)}>{label}</button>
+                ))}
+            </nav>
 
             {quotaBytes != null && (
                 <div className="store">
@@ -88,13 +109,13 @@ function Header({
                 Тема
             </button>
 
-            <button
+            {!mockMode && <button
                 className="btn"
                 disabled={busy}
                 onClick={onLogout}
             >
                 Выйти
-            </button>
+            </button>}
         </header>
     );
 }
@@ -148,7 +169,7 @@ function ProjectList({
 
             {projects.length === 0 && <p>Проектов пока нет</p>}
 
-            {projects.map(({ id, image, versions, likeCount, likedByMe }) => (
+            {projects.map(({ id, image, versions, currentVersionId, likeCount, likedByMe }) => (
                 <button
                     key={id}
                     className={id === projectId ? 'proj on' : 'proj'}
@@ -165,7 +186,7 @@ function ProjectList({
             {mockMode ? `Проект #${id}` : `Изображение ${id.slice(0, 8)}`}
 
                         <small>
-              {versions.length} верс. · {megabytes(image.size)}
+              {mockMode ? `${versions.length} верс.` : `v${versions.find(({ id }) => id === currentVersionId)?.number}`} · {megabytes(image.size)}
             </small>
 
                         {likeCount != null && (
@@ -190,6 +211,7 @@ function Workspace({
                        operations,
                        setOperations,
                        onSave,
+                       onQueue,
                        onReset,
                        onLike,
                        busy,
@@ -208,6 +230,7 @@ function Workspace({
 
     const { image } = project;
     const { rotate, flipX } = operations;
+    const canSave = mockMode || editSteps(operations).length > 0;
     const quarterTurn = rotate % 180 !== 0;
 
     const style = {
@@ -298,13 +321,15 @@ function Workspace({
                 {!owner && (
                     <button
                         className="btn pri"
-                        disabled={
-                            busy ||
-                            (!mockMode && rotate % 360 === 0 && !flipX)
-                        }
+                        disabled={busy || !canSave}
                         onClick={onSave}
                     >
                         Сохранить версию
+                    </button>
+                )}
+                {!mockMode && onQueue && (
+                    <button className="btn" disabled={busy || !canSave} onClick={onQueue}>
+                        Сохранить в фоне
                     </button>
                 )}
             </div>
@@ -351,7 +376,8 @@ function Editor({ initialData, onLogout }) {
         firstProject ? currentOperations(firstProject) : defaults
     );
     const [friendView, setFriendView] = useState(null);
-    const [tab, setTab] = useState(mockMode ? 'adjustments' : 'versions');
+    const [tab, setTab] = useState('adjustments');
+    const [location, setLocation] = useState({ screen: 'editor' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState(null);
@@ -388,13 +414,17 @@ function Editor({ initialData, onLogout }) {
                     versionId: undefined,
                 });
             }
-        } else {
+        } else if (mockMode) {
             setOwnProjectId(id);
-
             const selectedProject = projects.find((item) => item.id === id);
             if (selectedProject) {
                 setOperations(currentOperations(selectedProject));
             }
+        } else if (id !== ownProjectId) {
+            return updateProject(() => loadProject(id, data.user.id), (updated) => {
+                setOwnProjectId(id);
+                setOperations(currentOperations(updated));
+            });
         }
 
         setError('');
@@ -453,7 +483,8 @@ function Editor({ initialData, onLogout }) {
 
             onUpdated?.(updated);
         } catch (failure) {
-            setError(failure.message);
+            if (failure.status === 401) onLogout();
+            else setError(failure.message);
         } finally {
             setBusy(false);
         }
@@ -472,10 +503,65 @@ function Editor({ initialData, onLogout }) {
 
     function upload(file) {
         return updateVersion(async () => {
-            const uploaded = await uploadImage(file);
+            const uploaded = await uploadImage(file, data.user.id);
             setOwnProjectId(uploaded.id);
             return uploaded;
         }, 'Загружено изображение');
+    }
+
+    function openEditor(id) {
+        setFriendView(null);
+        setLocation({ screen: 'editor' });
+        if (mockMode) {
+            const selected = data.projects.find((item) => item.id === id);
+            if (selected) {
+                setOwnProjectId(id);
+                setOperations(currentOperations(selected));
+            }
+        } else {
+            updateProject(() => loadProject(id, data.user.id), (updated) => {
+                setOwnProjectId(id);
+                setOperations(currentOperations(updated));
+            });
+        }
+    }
+
+    async function navigate(screen) {
+        if (mockMode && screen === 'editor' && location.screen !== 'editor') {
+            setBusy(true);
+            setError('');
+            try {
+                const latest = await loadEditor();
+                setData(latest);
+                setFriendView((view) => latest.friends.some((friend) => friend.id === view?.friend.id) ? view : null);
+            } catch (failure) {
+                setError(failure.message);
+            } finally {
+                setBusy(false);
+            }
+        }
+        setLocation({ screen });
+    }
+
+    function queueVersion() {
+        return updateVersion(async () => {
+            let job = await startJob(project, operations);
+            setNotice({ text: 'Правки отправлены в очередь' });
+            const timeout = AbortSignal.timeout(120_000);
+
+            while (!timeout.aborted) {
+                if (job.status === 'Completed') return loadProject(project.id, data.user.id);
+                if (job.status === 'Failed') throw new Error(job.error || 'Фоновая обработка завершилась ошибкой');
+                await new Promise((resolve) => window.setTimeout(resolve, 1500));
+                try {
+                    job = await getJob(job.id, timeout);
+                } catch (failure) {
+                    if (!timeout.aborted) throw failure;
+                }
+            }
+
+            throw new Error(`Задача ${job.id} ещё выполняется. Обновите страницу, чтобы проверить версии.`);
+        }, 'Сохранена версия');
     }
 
     return (
@@ -484,83 +570,100 @@ function Editor({ initialData, onLogout }) {
                 user={data.user}
                 usedBytes={data.usedBytes}
                 quotaBytes={data.quotaBytes}
-                onReturn={owner ? returnToOwnProjects : undefined}
+                onReturn={owner && location.screen === 'editor' ? returnToOwnProjects : undefined}
                 busy={busy}
                 onLogout={onLogout}
+                screen={location.screen}
+                onNavigate={navigate}
             />
 
-            <ProjectList
-                owner={owner}
-                projects={projects}
-                projectId={projectId}
-                onSelect={openProject}
-                onUpload={mockMode ? undefined : upload}
-                busy={busy}
-            />
+            {location.screen === 'editor' ? (
+                <>
+                    <ProjectList
+                        owner={owner}
+                        projects={projects}
+                        projectId={projectId}
+                        onSelect={openProject}
+                        onUpload={mockMode ? undefined : upload}
+                        busy={busy}
+                    />
 
-            <Workspace
-                project={project}
-                owner={owner}
-                version={version}
-                operations={
-                    owner
-                        ? { ...defaults, ...version?.operations }
-                        : operations
-                }
-                setOperations={setOperations}
-                busy={busy}
-                onReset={reset}
-                onLike={
-                    mockMode
-                        ? () => updateProject(
-                            () => setProjectLike(projectId, !project.likedByMe)
-                        )
-                        : undefined
-                }
-                onSave={() =>
-                    updateVersion(
-                        () => saveVersion(project, operations),
-                        'Сохранена версия'
-                    )
-                }
-            />
-
-            <EditorSidebar
-                mockMode={mockMode}
-                project={project}
-                activeVersionId={version?.id}
-                friends={data.friends}
-                activeFriendId={owner?.id}
-                onFriendSelect={openFriend}
-                operations={operations}
-                onAdjust={(key, value) =>
-                    setOperations((previous) => ({
-                        ...previous,
-                        [key]: value,
-                    }))
-                }
-                onVersionSelect={
-                    friendView
-                        ? (id) =>
-                            setFriendView({
-                                ...friendView,
-                                versionId: id,
-                            })
-                        : (id) =>
+                    <Workspace
+                        project={project}
+                        owner={owner}
+                        version={version}
+                        operations={
+                            owner
+                                ? { ...defaults, ...version?.operations }
+                                : operations
+                        }
+                        setOperations={setOperations}
+                        busy={busy}
+                        onReset={reset}
+                        onLike={
+                            mockMode && project
+                                ? () => updateProject(
+                                    () => setProjectLike(projectId, !project.likedByMe)
+                                )
+                                : undefined
+                        }
+                        onQueue={queueVersion}
+                        onSave={() =>
                             updateVersion(
-                                () => restoreVersion(project, id),
-                                'Открыта версия'
+                                () => saveVersion(project, operations),
+                                'Сохранена версия'
                             )
-                }
-                tab={friendView?.tab ?? tab}
-                onTabChange={
-                    friendView
-                        ? (id) => setFriendView({ ...friendView, tab: id })
-                        : setTab
-                }
-                busy={busy}
-                error={error}
-            />
+                        }
+                    />
+                    <EditorSidebar
+                        mockMode={mockMode}
+                        project={project}
+                        activeVersionId={version?.id}
+                        friends={data.friends}
+                        activeFriendId={owner?.id}
+                        onFriendSelect={openFriend}
+                        operations={operations}
+                        onAdjust={(key, value) =>
+                            setOperations((previous) => ({
+                                ...previous,
+                                [key]: value,
+                            }))
+                        }
+                        onVersionSelect={
+                            friendView
+                                ? (id) =>
+                                    setFriendView({
+                                        ...friendView,
+                                        versionId: id,
+                                    })
+                                : (id) =>
+                                    updateVersion(
+                                        () => restoreVersion(project, id),
+                                        'Открыта версия'
+                                    )
+                        }
+                        tab={friendView?.tab ?? tab}
+                        onTabChange={
+                            friendView
+                                ? (id) => setFriendView({ ...friendView, tab: id })
+                                : setTab
+                        }
+                        busy={busy}
+                        error={error}
+                    />
+                </>
+            ) : (
+                <Social
+                    key={location.userId ?? location.screen}
+                    screen={location.screen}
+                    userId={location.userId}
+                    ownId={data.user.id}
+                    openUser={(userId) => setLocation({ screen: 'user', userId })}
+                    openEditor={openEditor}
+                    onSave={(user) => setData((current) => ({ ...current, user: { ...current.user, ...user } }))}
+                    onUnauthorized={onLogout}
+                />
+            )}
 
             <div
                 className={notice ? 'toast show' : 'toast'}
@@ -581,7 +684,7 @@ export function App() {
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        if (!user || !getToken()) {
+        if (!mockMode && (!user || !getToken())) {
             setResult(null);
             return undefined;
         }
@@ -618,13 +721,13 @@ export function App() {
         setUser(authenticatedUser);
     }
 
-    function handleLogout() {
+    const handleLogout = useCallback(() => {
         clearSession();
         setResult(null);
         setUser(null);
-    }
+    }, []);
 
-    if (!user || !getToken()) {
+    if (!mockMode && (!user || !getToken())) {
         return (
             <AuthScreen onAuthenticated={handleAuthenticated} />
         );

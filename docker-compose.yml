@@ -1,5 +1,5 @@
-# Полный запуск:   docker compose --profile app up -d --build
-# Только инфраструктура для разработки:   docker compose up -d
+# Полный запуск: docker compose --profile app up -d --build --wait
+# Только инфраструктура для разработки: docker compose up -d
 
 services:
   postgres:
@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelflow}
       POSTGRES_DB: pixelflow
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${PIXELFLOW_POSTGRES_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
       retries: 12
 
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:4-management
     restart: unless-stopped
     hostname: rabbitmq
     environment:
@@ -33,7 +33,7 @@ services:
       - rabbitmqdata:/var/lib/rabbitmq
       - ./observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 10s
       retries: 12
@@ -53,19 +53,20 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=pixelflow;Username=pixelflow;Password=${POSTGRES_PASSWORD:-pixelflow}
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: pixelflow
       RabbitMq__Password: ${RABBITMQ_PASSWORD:-pixelflow}
       Storage__Path: /data/uploads
-      Auth__JwtKey: ${JWT_KEY:-}
+      Auth__JwtKey: ${JWT_KEY:-pixelflow-local-development-key-only}
       Database__MigrateOnStart: "true"
     ports:
-      - "${API_PORT:-80}:80"
+      - "127.0.0.1:${API_PORT:-5193}:8080"
     volumes:
       - uploads:/data/uploads
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -100,6 +101,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=pixelflow;Username=pixelflow;Password=${POSTGRES_PASSWORD:-pixelflow}
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: pixelflow
@@ -108,11 +110,27 @@ services:
     volumes:
       - uploads:/data/uploads
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  web:
+    profiles: ["app"]
+    build: ./web
+    image: pixelflow-web:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PIXELFLOW_LOCAL_WEB_PORT:-8180}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   pgdata:

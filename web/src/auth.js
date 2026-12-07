@@ -26,7 +26,8 @@ export function saveSession(session) {
         JSON.stringify({
             id: session.user.id,
             login: session.user.login,
-            name: session.user.login,
+            name: session.user.name ?? session.user.login,
+            description: session.user.description ?? null,
         })
     );
 
@@ -38,13 +39,13 @@ export function clearSession() {
     localStorage.removeItem(USER_KEY);
 }
 
-async function postAuth(url, login, password) {
+async function postAuth(url, fields) {
     const response = await fetch(url, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ login, password }),
+        body: JSON.stringify(fields),
     });
 
     const data = await response.json().catch(() => ({}));
@@ -62,9 +63,14 @@ async function postAuth(url, login, password) {
 }
 
 export function login(login, password) {
-    return postAuth('/api/auth/login', login.trim(), password);
+    return postAuth('/api/auth/login', { login: login.trim(), password });
 }
 
-export function register(login, password) {
-    return postAuth('/api/auth/register', login.trim(), password);
+export function register(login, password, name, description) {
+    return postAuth('/api/auth/register', {
+        login: login.trim(),
+        password,
+        name: name.trim() || null,
+        description: description.trim() || null,
+    });
 }

@@ -17,8 +17,28 @@ export const adjustments = [
   { key: 'hue', label: 'Оттенок', min: -180, max: 180, step: 1, unit: '°' },
   { key: 'grayscale', label: 'Ч/б', min: 0, max: 100, step: 1, unit: '%' },
   { key: 'sepia', label: 'Сепия', min: 0, max: 100, step: 1, unit: '%' },
-  { key: 'blur', label: 'Размытие', min: 0, max: 10, step: 0.5, unit: 'px' },
+  { key: 'blur', label: 'Размытие', min: 0, max: 20, step: 0.5, unit: 'px' },
 ];
+
+export const apiAdjustments = adjustments.filter(({ key }) =>
+  ['brightness', 'contrast', 'blur'].includes(key),
+);
+
+export function editSteps(operations) {
+  const steps = [];
+  const degrees = ((operations.rotate % 360) + 360) % 360;
+
+  if (operations.flipX) steps.push({ type: 'flip', axis: 'horizontal' });
+  if (degrees) steps.push({ type: 'rotate', degrees });
+
+  for (const { key, unit } of apiAdjustments) {
+    if (operations[key] !== defaults[key]) {
+      steps.push({ type: key, value: unit === '%' ? operations[key] / 100 : operations[key] });
+    }
+  }
+
+  return steps;
+}
 
 export function changedOperations(operations) {
   return Object.fromEntries(

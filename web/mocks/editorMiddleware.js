@@ -1,5 +1,6 @@
 import { fixtures } from './fixtures.js';
 import { adjustments, changedOperations } from '../src/operations.js';
+import { handleSocial } from './socialMiddleware.js';
 
 const prefix = '/api/editor';
 const versionsRoute = /^\/projects\/([^/]+)\/versions(?:\/([^/]+)\/restore)?$/;
@@ -45,8 +46,7 @@ function editorState() {
     ...db.users.find((item) => item.id === friendship.friend_id),
     friendsSince: friendship.created_at,
   }));
-  const visibleOwners = new Set([user.id, ...friends.map((friend) => friend.id)]);
-  const projects = db.projects.filter((project) => visibleOwners.has(project.user_id)).map((project) => {
+  const projects = db.projects.map((project) => {
     const image = db.images.find((item) => item.id === project.source_id);
     return {
       id: project.id,
@@ -68,20 +68,41 @@ function editorState() {
     ), 0),
     quotaBytes: 50_000_000,
     friends,
+    users: db.users.map((person, index) => ({
+      ...person,
+      login: ['alice', 'maxim', 'nina', 'denis'][index],
+    })),
   };
 }
 
 export function mockEditor() {
   function configure(server) {
     const state = editorState();
+    state.user = state.users[0];
+    state.friends = state.friends.map((friend) => ({
+      ...friend, login: state.users.find((user) => user.id === friend.id).login,
+    }));
     let nextVersionId = Math.max(...fixtures.versions.map((version) => version.id)) + 1;
 
     server.middlewares.use(async (request, response, next) => {
       const path = request.url.split('?')[0];
-      if (path !== prefix && !path.startsWith(`${prefix}/`)) return next();
+      if (path !== prefix && !path.startsWith(`${prefix}/`)) {
+        try {
+          if (!await handleSocial(request, response, state, sendJson, readJson)) next();
+        } catch {
+          sendJson(response, 400, { message: 'Ожидалось корректное тело JSON' });
+        }
+        return;
+      }
 
       const route = path.slice(prefix.length);
-      if (!route && request.method === 'GET') return sendJson(response, 200, state);
+      if (!route && request.method === 'GET') {
+        const { user, projects, usedBytes, quotaBytes, friends } = state;
+        const visible = new Set([user.id, ...friends.map((friend) => friend.id)]);
+        return sendJson(response, 200, {
+          user, projects: projects.filter(({ ownerId }) => visible.has(ownerId)), usedBytes, quotaBytes, friends,
+        });
+      }
 
       const like = likeRoute.exec(route);
       const match = like ?? versionsRoute.exec(route);

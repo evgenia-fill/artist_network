@@ -1,4 +1,6 @@
-import { adjustments, changedOperations } from './operations.js';
+import { useState } from 'react';
+import { authenticatedFetch } from './api.js';
+import { adjustments, apiAdjustments, changedOperations } from './operations.js';
 
 const tabs = [
   ['adjustments', 'Правки'],
@@ -16,6 +18,9 @@ const operationNames = {
   rotate: 'Поворот',
   flip: 'Отражение',
   template: 'Шаблон правок',
+  brightness: 'Яркость',
+  contrast: 'Контраст',
+  blur: 'Размытие',
 };
 
 
@@ -37,8 +42,8 @@ export function Identity({ user }) {
     );
 }
 
-function Adjustments({ operations, onAdjust, busy }) {
-  return adjustments.map(({ key, label, min, max, step, unit }) => (
+function Adjustments({ operations, onAdjust, busy, mockMode }) {
+  return (mockMode ? adjustments : apiAdjustments).map(({ key, label, min, max, step, unit }) => (
     <div className="sl" key={key}>
       <div className="slider-label">
         <label htmlFor={key}>{label}</label>
@@ -62,7 +67,7 @@ function Adjustments({ operations, onAdjust, busy }) {
 function Versions({ project, activeVersionId, onSelect, busy }) {
   if (!project.versions.length) return <p>Сохранённых версий пока нет</p>;
 
-  return project.versions.toReversed().map((version) => {
+  return project.versions.toSorted((left, right) => right.number - left.number).map((version) => {
     const active = activeVersionId === version.id;
     const operations = changedOperations(version.operations);
 
@@ -86,6 +91,29 @@ function Versions({ project, activeVersionId, onSelect, busy }) {
 }
 
 function FileDetails({ image, storage }) {
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+
+  async function download() {
+    setPending(true);
+    setError('');
+    try {
+      const response = await authenticatedFetch(image.image_link);
+      const blob = await response.blob();
+      const extension = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[blob.type];
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = extension ? `${image.id}.${extension}` : String(image.id);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <dl className="kv">
       <dt>image.id</dt><dd>{image.id}</dd>
@@ -99,7 +127,10 @@ function FileDetails({ image, storage }) {
           <dt>создано</dt><dd>{dateTime.format(new Date(storage.created_at))}</dd>
         </>
       ) : (
-        <><dt>Файл</dt><dd><a href={image.image_link} download>Скачать</a></dd></>
+        <>
+          <dt>Файл</dt><dd><button className="btn" disabled={pending} onClick={download}>Скачать</button></dd>
+          {error && <dd className="error" role="alert">{error}</dd>}
+        </>
       )}
     </dl>
   );
@@ -132,7 +163,7 @@ export function EditorSidebar({
     <aside className="right" aria-label="Параметры редактора">
       <div className="tabs" role="group" aria-label="Разделы редактора">
         {tabs.filter(([id]) => {
-          if (!mockMode) return id === 'versions' || id === 'file';
+          if (!mockMode) return id !== 'friends';
           return !activeFriendId || id !== 'adjustments';
         }).map(([id, label]) => (
           <button
@@ -150,7 +181,7 @@ export function EditorSidebar({
         <Friends friends={friends} activeFriendId={activeFriendId} onSelect={onFriendSelect} busy={busy} />
       )}
       {!project && tab !== 'friends' && <p>Сначала выберите проект</p>}
-      {project && tab === 'adjustments' && <Adjustments operations={operations} onAdjust={onAdjust} busy={busy} />}
+      {project && tab === 'adjustments' && <Adjustments operations={operations} onAdjust={onAdjust} busy={busy} mockMode={mockMode} />}
       {project && tab === 'versions' && (
         <Versions project={project} activeVersionId={activeVersionId} onSelect={onVersionSelect} busy={busy} />
       )}

@@ -1,86 +1,21 @@
-import {changedOperations} from './operations.js';
-import {getToken, getAuthUser} from './auth.js';
+import { changedOperations, editSteps } from './operations.js';
+import { mockMode, json, request } from './api.js';
+import { getGallery, getProfile } from './socialApi.js';
 
-export const mockMode = import.meta.env.MODE === 'mock';
+export { mockMode } from './api.js';
 export const maxUploadBytes = 10 * 1024 * 1024;
 
 const imagesPath = '/api/images';
-const storageKey = 'pixelflow.imageIds';
-const user = getAuthUser();
-
-function requireUser() {
-    const user = getAuthUser();
-
-    if (!user) {
-        throw new Error('Необходимо войти в аккаунт');
-    }
-
-    return user;
-}
-
-async function request(path, options = {}) {
-    const headers = new Headers(options.headers || {});
-    const token = getToken();
-
-    if (token) {
-        headers.set('Authorization', `Bearer ${token}`);
-    }
-
-    const response = await fetch(path, {
-        ...options,
-        headers,
-    });
-
-    if (response.status === 401) {
-        const error = new Error('Сессия истекла. Войдите снова.');
-        error.status = 401;
-        throw error;
-    }
-
-    if (!response.ok) {
-        const error = new Error(`Ошибка API: ${response.status}`);
-        error.status = response.status;
-        throw error;
-    }
-
-    if (response.status === 204) return null;
-
-    return response.json();
-}
-
-function jsonPost(body) {
-    return {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body),
-    };
-}
-
-function readImageIds() {
-    try {
-        const ids = JSON.parse(localStorage.getItem(storageKey));
-        return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
-    } catch {
-        return [];
-    }
-}
-
-function rememberImage(id) {
-    try {
-        localStorage.setItem(storageKey, JSON.stringify([...new Set([...readImageIds(), id])]));
-    } catch {
-        // The uploaded image remains available for this session if storage is disabled.
-    }
-}
+const imagePath = (id) => `${imagesPath}/${encodeURIComponent(id)}`;
 
 function toVersion({id, number, operation, createdAt}) {
     return {id, number, operation, operations: {}, created_at: createdAt};
 }
 
-function toProject(id, versions, current) {
+function toProject(id, ownerId, versions, current) {
     return {
         id,
-        ownerId: requireUser().id,
+        ownerId,
         currentVersionId: current.id,
         versions,
         image: {
@@ -116,64 +51,32 @@ function withVersion(project, current) {
     };
 }
 
+export async function loadProject(id, ownerId, signal) {
+    const versions = await request(`${imagePath(id)}/versions`, { signal });
+    const current = versions.find((version) => version.isCurrent) ?? versions[0];
+    if (!current) throw new Error('История версий недоступна');
+    return toProject(id, ownerId, versions.map(toVersion), current);
+}
+
 export async function loadEditor(signal) {
-    const user = requireUser();
+    if (mockMode) return request('/api/editor', { signal });
 
-    if (mockMode) {
-        return request('/api/editor', {signal});
+    const user = await getProfile(signal);
+    const projects = [];
+    for (let page = 1; ; page += 1) {
+        const gallery = await getGallery(user.id, page, signal);
+        for (const { id, currentVersion } of gallery.items) {
+            projects.push(toProject(id, user.id, [toVersion(currentVersion)], currentVersion));
+        }
+        if (page * gallery.pageSize >= gallery.totalCount) break;
     }
+    if (projects.length) projects[0] = await loadProject(projects[0].id, user.id, signal);
 
-    const ids = readImageIds();
-
-    const results = await Promise.all(
-        ids.map(async (id) => {
-            try {
-                const versions = await request(
-                    `${imagesPath}/${encodeURIComponent(id)}/versions`,
-                    {signal}
-                );
-
-                if (!Array.isArray(versions) || versions.length === 0) {
-                    return null;
-                }
-
-                const current =
-                    versions.find((version) => version.isCurrent) ||
-                    versions[0];
-
-                return toProject(
-                    id,
-                    versions.map(toVersion),
-                    current
-                );
-            } catch (error) {
-                if (error.status === 404) {
-                    return null;
-                }
-
-                throw error;
-            }
-        })
-    );
-
-    const projects = results.filter(Boolean);
-
-    const validIds = projects.map((project) => project.id);
-
-    try {
-        localStorage.setItem(storageKey, JSON.stringify(validIds));
-    } catch {
-    }
-
-    return {
-        user,
-        projects,
-        friends: [],
-    };
+    return { user, projects, friends: [] };
 }
 
 
-export async function uploadImage(file) {
+export async function uploadImage(file, ownerId) {
     if (file.size < 1 || file.size > maxUploadBytes) {
         throw new Error('Размер файла должен быть от 1 байта до 10 МиБ (10 485 760 байт)');
     }
@@ -181,38 +84,31 @@ export async function uploadImage(file) {
     const body = new FormData();
     body.append('file', file);
     const {imageId, version} = await request(imagesPath, {method: 'POST', body});
-    rememberImage(imageId);
-    return toProject(imageId, [toVersion(version)], version);
+    return toProject(imageId, ownerId, [toVersion(version)], version);
 }
 
 export async function saveVersion(project, operations) {
     if (mockMode) {
         return request(
             `/api/editor/projects/${encodeURIComponent(project.id)}/versions`,
-            jsonPost({
+            json('POST', {
                 operations: changedOperations(operations),
             })
         );
     }
 
-    const steps = [];
-    const degrees = ((operations.rotate % 360) + 360) % 360;
+    const steps = editSteps(operations);
+    if (!steps.length) return project;
 
-    if (operations.flipX) {
-        steps.push({ type: 'flip', axis: 'horizontal' });
-    }
-
-    if (degrees) {
-        steps.push({ type: 'rotate', degrees });
-    }
-
-    if (!steps.length) {
-        return project;
+    if (steps.length === 1) {
+        const [{ type, ...body }] = steps;
+        const version = await request(`${imagePath(project.id)}/${type}`, json('POST', body));
+        return withVersion(project, version);
     }
 
     const result = await request(
         `${imagesPath}/batch/apply-template`,
-        jsonPost({
+        json('POST', {
             imageIds: [project.id],
             steps,
         })
@@ -223,6 +119,14 @@ export async function saveVersion(project, operations) {
     }
 
     return withVersion(project, result[0].version);
+}
+
+export function startJob(project, operations) {
+    return request(`${imagePath(project.id)}/jobs`, json('POST', { steps: editSteps(operations) }));
+}
+
+export function getJob(id, signal) {
+    return request(`/api/jobs/${encodeURIComponent(id)}`, { signal });
 }
 
 export async function restoreVersion(project, versionId) {

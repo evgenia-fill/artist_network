@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getToken } from './auth';
+import { authenticatedFetch } from './api.js';
 
 export default function AuthenticatedImage({ src, alt = '', ...props }) {
-    const [imageUrl, setImageUrl] = useState('');
+    const [image, setImage] = useState(null);
 
     useEffect(() => {
-        if (!src) {
-            setImageUrl('');
-            return;
-        }
+        if (!src || src.startsWith('data:')) return;
 
         let objectUrl;
 
@@ -16,25 +13,14 @@ export default function AuthenticatedImage({ src, alt = '', ...props }) {
 
         async function loadImage() {
             try {
-                const token = getToken();
-
-                const response = await fetch(src, {
-                    headers: token
-                        ? { Authorization: `Bearer ${token}` }
-                        : {},
-                    signal: controller.signal
-                });
-
-                if (!response.ok) {
-                    throw new Error(`Ошибка загрузки изображения: ${response.status}`);
-                }
-
+                const response = await authenticatedFetch(src, { signal: controller.signal });
                 const blob = await response.blob();
+                if (controller.signal.aborted) return;
                 objectUrl = URL.createObjectURL(blob);
-                setImageUrl(objectUrl);
+                setImage({ src, url: objectUrl });
             } catch (error) {
                 if (error.name !== 'AbortError') {
-                    console.error('Не удалось загрузить изображение:', error);
+                    setImage({ src, error: error.message });
                 }
             }
         }
@@ -47,7 +33,11 @@ export default function AuthenticatedImage({ src, alt = '', ...props }) {
         };
     }, [src]);
 
-    if (!imageUrl) return null;
+    if (image?.error && image.src === src) {
+        return <span className="error" role="status">{image.error}</span>;
+    }
 
+    const imageUrl = src?.startsWith('data:') ? src : image?.src === src ? image.url : null;
+    if (!imageUrl) return null;
     return <img src={imageUrl} alt={alt} {...props} />;
 }
