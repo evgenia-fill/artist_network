@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const web = process.env.PIXELFLOW_WEB_URL || 'http://127.0.0.1:8080';
+const web = process.env.PIXELFLOW_WEB_URL || 'http://127.0.0.1';
 const prometheus = process.env.PIXELFLOW_PROMETHEUS_URL || 'http://127.0.0.1:9090';
 const loki = process.env.PIXELFLOW_LOKI_URL || 'http://127.0.0.1:3100';
 
