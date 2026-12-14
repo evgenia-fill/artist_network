@@ -1,5 +1,10 @@
 :80 {
-	@backend path /api /api/* /hubs /hubs/* /health
+	@realtime path /hubs /hubs/*
+	handle @realtime {
+		reverse_proxy signalr:8080
+	}
+
+	@backend path /api /api/* /health
 	handle @backend {
 		reverse_proxy api:8080
 	}

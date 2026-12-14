@@ -73,6 +73,25 @@ services:
       api:
         condition: service_healthy
 
+  signalr:
+    build:
+      context: .
+      dockerfile: src/PixelFlow.SignalR/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Auth__JwtKey: ${JWT_KEY:?Set JWT_KEY in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
   web:
     build: ./web
     restart: unless-stopped
@@ -80,6 +99,8 @@ services:
       - "${PIXELFLOW_WEB_BIND:-127.0.0.1}:${PIXELFLOW_WEB_PORT:-8080}:80"
     depends_on:
       api:
+        condition: service_healthy
+      signalr:
         condition: service_healthy
 
 volumes:

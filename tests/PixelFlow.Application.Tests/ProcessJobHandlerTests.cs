@@ -117,6 +117,9 @@ public sealed class ProcessJobHandlerTests
         public Task<bool> TryAcquireAsync(Guid jobId, string owner, TimeSpan lease, int maxAttempts,
             CancellationToken ct = default) => Task.FromResult(true);
 
+        public Task<IReadOnlyList<JobStatusCount>> GetStatusCountsAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<JobStatusCount>>([]);
+
         public Task<Job?> GetByIdAsync(Guid jobId, CancellationToken ct = default) =>
             Task.FromResult<Job?>(job);
 

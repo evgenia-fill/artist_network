@@ -6,6 +6,7 @@ namespace PixelFlow.Application.Abstractions;
 public interface IJobRepository
 {
     Task<Job?> GetByIdAsync(Guid jobId, CancellationToken ct = default);
+    Task<IReadOnlyList<JobStatusCount>> GetStatusCountsAsync(CancellationToken ct = default);
     Task AddAsync(Job job, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
     Task<bool> TryAcquireAsync(Guid jobId, string owner, TimeSpan lease, int maxAttempts, CancellationToken ct = default);

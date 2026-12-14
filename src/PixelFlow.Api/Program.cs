@@ -10,10 +10,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PixelFlow.Api.Middleware;
-using PixelFlow.Api.Realtime;
 using PixelFlow.Application.Abstractions;
 using PixelFlow.Application;
 using PixelFlow.Domain.Entities;
+using PixelFlow.Api.Auth;
 using PixelFlow.Infrastructure;
 using PixelFlow.Infrastructure.Persistence;
 
@@ -35,6 +35,7 @@ if (string.IsNullOrWhiteSpace(jwtKey) ||
 }
 
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<IPasswordHashService, PasswordHashService>();
 
 var issuer = builder.Configuration["Auth:Issuer"] ?? "PixelFlow";
 var audience = builder.Configuration["Auth:Audience"] ?? "PixelFlow";
@@ -64,17 +65,12 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
-builder.Services.AddSignalR();
-builder.Services.AddSingleton<IImageChangeNotifier, SignalRImageChangeNotifier>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddMassTransit(x =>
 {
     x.SetKebabCaseEndpointNameFormatter();
-    x.AddConsumer<JobCompletedConsumer>();
-    x.AddConsumer<JobFailedConsumer>();
-
     x.UsingRabbitMq((context, cfg) =>
     {
         cfg.Host(builder.Configuration["RabbitMq:Host"], "/", h =>
@@ -130,7 +126,6 @@ app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<ImageUpdatesHub>("/hubs/images");
 app.MapGet("/health", () => Results.Ok("Healthy"));
 app.MapMetrics();
 

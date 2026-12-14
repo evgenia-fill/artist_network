@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using PixelFlow.Application.UseCases.Images;
 using PixelFlow.Application.UseCases.Jobs;
+using PixelFlow.Application.UseCases.Auth;
+using PixelFlow.Application.UseCases.Friends;
 
 namespace PixelFlow.Application;
 
@@ -19,6 +21,10 @@ public static class DependencyInjection
         services.AddScoped<ApplyImageTemplateHandler>();
         services.AddScoped<CreateJobHandler>();
         services.AddScoped<GetJobHandler>();
+        services.AddScoped<RegisterUserHandler>();
+        services.AddScoped<AuthenticateUserHandler>();
+        services.AddScoped<GetFriendsHandler>();
+        services.AddScoped<AddFriendHandler>();
         
         return services;
     }

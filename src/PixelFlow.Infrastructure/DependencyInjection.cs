@@ -22,6 +22,9 @@ public static class DependencyInjection
         services.AddScoped<IImageRepository, ImageRepository>();
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IJobEventPublisher, MassTransitJobEventPublisher>();
+        services.AddScoped<IImageChangeNotifier, MassTransitImageChangeNotifier>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IFriendshipRepository, FriendshipRepository>();
         return services;
     }
 }

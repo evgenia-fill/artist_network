@@ -10,6 +10,12 @@ public sealed class JobRepository(AppDbContext db) : IJobRepository
     public Task<Job?> GetByIdAsync(Guid jobId, CancellationToken ct = default) =>
         db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
 
+    public async Task<IReadOnlyList<JobStatusCount>> GetStatusCountsAsync(CancellationToken ct = default) =>
+        await db.Jobs.AsNoTracking()
+            .GroupBy(job => job.Status)
+            .Select(group => new JobStatusCount(group.Key, group.Count()))
+            .ToListAsync(ct);
+
     public async Task AddAsync(Job job, CancellationToken ct = default) =>
         await db.Jobs.AddAsync(job, ct);
 

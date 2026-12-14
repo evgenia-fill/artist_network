@@ -24,6 +24,7 @@ public sealed class ExceptionHandlingMiddleware(
         {
             NotFoundException => (StatusCodes.Status404NotFound, ex.Message),
             ForbiddenException => (StatusCodes.Status403Forbidden, ex.Message),
+            ConflictException => (StatusCodes.Status409Conflict, ex.Message),
             ValidationException => (StatusCodes.Status400BadRequest, ex.Message),
             _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка сервера")
         };
