@@ -1,8 +1,5 @@
 name: pixelflow-deploy
 
-x-image-labels: &image-labels
-  org.opencontainers.image.source: ${PIXELFLOW_IMAGE_SOURCE:-https://github.com/evgenia-fill/artist_network}
-
 x-app-env: &app-env
   ASPNETCORE_HTTP_PORTS: "8080"
   ConnectionStrings__Default: "Host=postgres;Database=pixelflow;Username=pixelflow;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
@@ -36,7 +33,6 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
     volumes:
       - rabbitdata:/var/lib/rabbitmq
-      - ./observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
@@ -44,11 +40,9 @@ services:
       retries: 12
 
   api:
-    image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-api:${PIXELFLOW_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: src/PixelFlow.Api/Dockerfile
-      labels: *image-labels
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -68,17 +62,29 @@ services:
       retries: 24
 
   worker:
-    image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-worker:${PIXELFLOW_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: src/PixelFlow.Worker/Dockerfile
-      labels: *image-labels
     restart: unless-stopped
     environment: *app-env
     volumes:
       - uploads:/data/uploads
     depends_on:
       api:
+        condition: service_healthy
+
+  signalr:
+    build:
+      context: .
+      dockerfile: src/PixelFlow.SignalR/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Auth__JwtKey: ${JWT_KEY:?Set JWT_KEY in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
@@ -87,35 +93,17 @@ services:
       retries: 24
 
   web:
-    image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-web:${PIXELFLOW_IMAGE_TAG:-latest}
-    build:
-      context: ./web
-      labels: *image-labels
+    build: ./web
     restart: unless-stopped
     ports:
       - "${PIXELFLOW_WEB_BIND:-127.0.0.1}:${PIXELFLOW_WEB_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-
-  prometheus:
-    profiles: ["observability"]
-    image: prom/prometheus:v3.5.0
-    restart: unless-stopped
-    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
-    volumes:
-      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheusdata:/prometheus
-    ports:
-      - "127.0.0.1:9090:9090"
+      signalr:
+        condition: service_healthy
 
 volumes:
   pgdata:
   rabbitdata:
   uploads:
-  prometheusdata:

@@ -109,6 +109,9 @@ public sealed class RecoverJobsHandlerTests
             return Task.FromResult(MarkExpiredResult);
         }
 
+        public Task<IReadOnlyList<JobStatusCount>> GetStatusCountsAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<JobStatusCount>>([]);
+
         public Task<Job?> GetByIdAsync(Guid jobId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 

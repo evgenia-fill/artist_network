@@ -4,11 +4,13 @@ import { mockEditor } from './mocks/editorMiddleware.js';
 
 export default defineConfig(({ mode }) => {
   const mock = mode === 'mock';
-  const { PIXELFLOW_API_TARGET = 'http://localhost:5193' } = loadEnv(mode, process.cwd(), 'PIXELFLOW_');
+  const {
+    PIXELFLOW_API_TARGET = 'http://localhost:5193',
+    PIXELFLOW_SIGNALR_TARGET = 'http://localhost:8081',
+  } = loadEnv(mode, process.cwd(), 'PIXELFLOW_');
   const proxy = mock ? undefined : {
     '/api': PIXELFLOW_API_TARGET,
-    '/health': PIXELFLOW_API_TARGET,
-    '/hubs': { target: PIXELFLOW_API_TARGET, ws: true },
+    '/hubs': { target: PIXELFLOW_SIGNALR_TARGET, ws: true },
   };
 
   return {

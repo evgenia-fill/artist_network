@@ -13,6 +13,11 @@ scrape_configs:
     static_configs:
       - targets: ["worker:8080"]
 
+  - job_name: pixelflow-signalr
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["signalr:8080"]
+
   - job_name: pixelflow-rabbitmq
     metrics_path: /metrics
     static_configs:

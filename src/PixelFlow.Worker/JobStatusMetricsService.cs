@@ -1,7 +1,5 @@
-using Microsoft.EntityFrameworkCore;
-using PixelFlow.Domain.Entities;
+using PixelFlow.Application.Abstractions;
 using PixelFlow.Infrastructure.Observability;
-using PixelFlow.Infrastructure.Persistence;
 
 namespace PixelFlow.Worker;
 
@@ -20,11 +18,9 @@ public sealed class JobStatusMetricsService(
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var counts = await db.Jobs.AsNoTracking()
-                    .GroupBy(job => job.Status)
-                    .Select(group => new { Status = group.Key, Count = group.Count() })
-                    .ToDictionaryAsync(entry => entry.Status, entry => entry.Count, stoppingToken);
+                var jobs = scope.ServiceProvider.GetRequiredService<IJobRepository>();
+                var snapshot = await jobs.GetStatusCountsAsync(stoppingToken);
+                var counts = snapshot.ToDictionary(entry => entry.Status, entry => entry.Count);
 
                 PixelFlowMetrics.SetJobStatusCounts(counts);
             }
