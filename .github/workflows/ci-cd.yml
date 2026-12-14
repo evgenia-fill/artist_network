@@ -121,7 +121,7 @@ jobs:
           ssh_opts=(-i "$HOME/.ssh/pixelflow" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
           ssh "${ssh_opts[@]}" -l "$DEPLOY_USER" -- "$DEPLOY_HOST" 'mkdir -p ~/pixelflow/observability && test -f ~/pixelflow/.env'
           scp "${ssh_opts[@]}" docker-compose.deploy.yml "$DEPLOY_USER@$DEPLOY_HOST:pixelflow/"
-          scp "${ssh_opts[@]}" observability/prometheus.yml observability/rabbitmq-enabled-plugins "$DEPLOY_USER@$DEPLOY_HOST:pixelflow/observability/"
+          scp "${ssh_opts[@]}" observability/prometheus.yml observability/rabbitmq-enabled-plugins observability/loki.yml observability/config.alloy "$DEPLOY_USER@$DEPLOY_HOST:pixelflow/observability/"
           ssh "${ssh_opts[@]}" -l "$DEPLOY_USER" -- "$DEPLOY_HOST" bash -se -- "ghcr.io/${GITHUB_REPOSITORY,,}" "$GITHUB_SHA" <<'REMOTE'
           cd ~/pixelflow
           export PIXELFLOW_IMAGE_PREFIX="$1" PIXELFLOW_IMAGE_TAG="$2"
