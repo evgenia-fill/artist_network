@@ -11,8 +11,12 @@ x-app-env: &app-env
   RabbitMq__Password: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
   Storage__Path: /data/uploads
 
+x-container-logging: &container-logging
+  driver: local
+
 services:
   postgres:
+    logging: *container-logging
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -28,6 +32,7 @@ services:
       retries: 12
 
   rabbitmq:
+    logging: *container-logging
     image: rabbitmq:4-management
     hostname: rabbitmq
     restart: unless-stopped
@@ -44,6 +49,7 @@ services:
       retries: 12
 
   api:
+    logging: *container-logging
     image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-api:${PIXELFLOW_IMAGE_TAG:-latest}
     build:
       context: .
@@ -68,6 +74,7 @@ services:
       retries: 24
 
   worker:
+    logging: *container-logging
     image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-worker:${PIXELFLOW_IMAGE_TAG:-latest}
     build:
       context: .
@@ -87,6 +94,7 @@ services:
       retries: 24
 
   web:
+    logging: *container-logging
     image: ${PIXELFLOW_IMAGE_PREFIX:-pixelflow}-web:${PIXELFLOW_IMAGE_TAG:-latest}
     build:
       context: ./web
@@ -114,8 +122,35 @@ services:
     ports:
       - "127.0.0.1:9090:9090"
 
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:3.7.0
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/pixelflow.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/pixelflow.yml:ro
+      - lokidata:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  alloy:
+    profiles: ["observability"]
+    image: grafana/alloy:v1.12.2
+    restart: unless-stopped
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      PIXELFLOW_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloydata:/var/lib/alloy/data
+    depends_on:
+      - loki
+
 volumes:
   pgdata:
   rabbitdata:
   uploads:
   prometheusdata:
+  lokidata:
+  alloydata:

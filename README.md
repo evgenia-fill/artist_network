@@ -52,15 +52,17 @@ docker compose --profile app up -d --build --wait
 Если запускаете API и Worker из разных каталогов, задайте им одинаковый
 абсолютный путь к хранилищу изображений через `Storage__Path`.
 
-## Метрики Prometheus
+## Метрики и логи
 
 ```text
 docker compose --profile app --profile observability up -d --build --wait
 ```
 
+### Метрики Prometheus
+
 Откройте [Prometheus → Targets](http://127.0.0.1:9090/targets). Через
-15–30 секунд должны появиться три источника со статусом **UP**:
-`pixelflow-api`, `pixelflow-worker` и `pixelflow-rabbitmq`. Сырые метрики API
+15–30 секунд должны появиться четыре источника со статусом **UP**.
+Prometheus собирает метрики API, Worker, RabbitMQ и Loki. Сырые метрики API
 доступны на [локальном /metrics](http://127.0.0.1:5193/metrics).
 
 В [интерфейсе запросов](http://127.0.0.1:9090/query) попробуйте следующие выражения.
@@ -70,20 +72,59 @@ docker compose --profile app --profile observability up -d --build --wait
 | Доступность источников | `up` |
 | Скорость HTTP-запросов к API | `sum(rate(http_requests_received_total{job="pixelflow-api"}[5m]))` |
 | Принятые задачи обработки | `pixelflow_jobs_created_total{job="pixelflow-api"}` |
+| 95-й перцентиль времени обработки задач, с | `histogram_quantile(0.95, sum by (le) (rate(pixelflow_job_processing_duration_seconds_bucket{job="pixelflow-worker"}[5m])))` |
 | Задачи в БД по статусам | `pixelflow_jobs_by_status{job="pixelflow-worker"}` |
 | Сообщения в очередях RabbitMQ | `rabbitmq_queue_messages{job="pixelflow-rabbitmq"}` |
 
 Чтобы увидеть активность Worker, загрузите изображение и отправьте задачу через
-`POST /api/images/{id}/jobs`. Для серверного Compose добавьте `--profile observability` к команде
-запуска или задайте `COMPOSE_PROFILES=observability` в серверном `.env`.
-Для просмотра удалённого Prometheus добавьте к SSH-туннелю
-`-L 9090:127.0.0.1:9090`.
+`POST /api/images/{id}/jobs`.
+
+### Логи Loki
+
+Grafana Alloy читает stdout и stderr контейнеров API, Worker, Caddy,
+PostgreSQL и RabbitMQ текущего Compose-проекта через сокет Docker.
+Он отправляет записи в Loki с меткой `compose_service` (`api`, `worker`,
+`web`, `postgres` или `rabbitmq`). Loki хранит логи семь дней в томе
+`lokidata`. Том `alloydata` хранит позиции чтения между перезапусками.
+Docker хранит и ротирует логи контейнеров через драйвер `local`.
+
+Выполните запрос к API, чтобы получить `X-Correlation-Id` в заголовках ответа.
+В примере ожидается HTTP 401, поскольку запрос выполнен без авторизации.
+
+```sh
+curl -i http://127.0.0.1:8180/api/profile/me
+```
+
+Проверьте готовность Loki и подставьте полученный идентификатор в запрос.
+В Windows используйте `curl.exe`.
+
+```sh
+curl http://127.0.0.1:3100/ready
+curl -G http://127.0.0.1:3100/loki/api/v1/query_range --data-urlencode 'query={compose_service="api"} | json | correlationId="ВАШ_ID"' --data-urlencode 'since=15m' --data-urlencode 'limit=20'
+```
+
+Последние логи API и Worker также можно посмотреть напрямую.
+
+```sh
+docker compose --profile app logs --tail=100 -f api worker
+```
+
+### Сбор на сервере
+
+```sh
+docker compose -f docker-compose.deploy.yml --profile observability up -d --wait
+```
+
+Для автоматического запуска профиля при деплое задайте
+`COMPOSE_PROFILES=observability` в серверном `.env`. Prometheus и Loki
+доступны на loopback сервера. Для доступа со своего компьютера добавьте
+к SSH-туннелю `-L 9090:127.0.0.1:9090 -L 3100:127.0.0.1:3100`.
 
 ## GitHub Actions
 
 Workflow [PixelFlow CI/CD](.github/workflows/ci-cd.yml) запускается для PR
 в `main` и при обновлении `main`. Он запускает тесты .NET, собирает обе
-версии фронтенда и проверяет контейнеры, API, очередь задач и метрики.
+версии фронтенда и проверяет контейнеры, API, очередь задач, метрики и доставку логов в Loki.
 После успешных проверок на `main` публикует образы
 `ghcr.io/<владелец>/<репозиторий>-api`, `-worker` и `-web` с полным SHA
 коммита как тегом. Публикация использует встроенный `GITHUB_TOKEN`.

@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const web = process.env.PIXELFLOW_WEB_URL || 'http://127.0.0.1:8080';
 const prometheus = process.env.PIXELFLOW_PROMETHEUS_URL || 'http://127.0.0.1:9090';
+const loki = process.env.PIXELFLOW_LOKI_URL || 'http://127.0.0.1:3100';
 
 async function call(path, { token, method, json, body, status = 200, base = web } = {}) {
     const headers = new Headers();
@@ -31,7 +32,9 @@ async function waitFor(check, message) {
 
 assert.match(await (await call('/')).text(), /<div id="root">/);
 await call('/health');
-await call('/api/profile/me', { status: 401 });
+const unauthorized = await call('/api/profile/me', { status: 401 });
+const correlationId = unauthorized.headers.get('x-correlation-id');
+assert.ok(correlationId, 'API did not return a correlation ID');
 
 const suffix = randomBytes(5).toString('hex');
 const password = 'smoke-test-password';
@@ -122,8 +125,18 @@ await call(`${socialImage}/file`, { ...aliceAuth, status: 404 });
 
 await waitFor(async () => {
     const { data } = await read('/api/v1/targets', { base: prometheus });
-    return ['pixelflow-api', 'pixelflow-worker', 'pixelflow-rabbitmq'].every((jobName) =>
+    return ['pixelflow-api', 'pixelflow-worker', 'pixelflow-rabbitmq', 'pixelflow-loki'].every((jobName) =>
         data.activeTargets.some(({ health, labels }) => health === 'up' && labels.job === jobName));
 }, 'Prometheus targets did not become healthy');
 
-console.log('Smoke test passed: web, auth, social API, editing, worker and Prometheus');
+const logQuery = new URLSearchParams({
+    query: `{compose_service="api"} | json | correlationId="${correlationId}"`,
+    since: '10m',
+    limit: '1',
+});
+await waitFor(async () => {
+    const { data } = await read(`/loki/api/v1/query_range?${logQuery}`, { base: loki });
+    return data.result.some(({ values }) => values.length > 0);
+}, 'API request log did not reach Loki');
+
+console.log('Smoke test passed: web, auth, social API, editing, worker, Prometheus and Loki');
